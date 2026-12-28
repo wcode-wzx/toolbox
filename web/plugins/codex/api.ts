@@ -33,6 +33,9 @@ export interface Model {
 export interface Progress {
   op:string;browser:boolean;switch:{step:number;labels:string[];skipped:boolean[];canCancel:boolean}|null
 }
-export interface Summary {total:number;available:number;projects:number|null;pending:boolean;demo:boolean}
+export interface Summary {
+  total:number;available:number;projects:number|null;pending:boolean;demo:boolean
+  weeklyRemaining:number|null;fiveHourRemaining:number|null
+}
 export const short=(id:string)=>id==='signed-out'?'未登录':id.slice(0,10)+'…'
 export const stamp=(seconds:number|null)=>seconds?new Date(seconds*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'未知'

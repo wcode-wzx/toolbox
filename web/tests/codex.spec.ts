@@ -25,7 +25,7 @@ async function start(page:Page,delay=false){
       if(cmd!=='codex_action')throw Error(cmd)
       const {op,data}=args
       ops.push(op)
-      if(op==='overview')return {total:4,projects:2,available:1}
+      if(op==='overview')return {total:4,projects:2,available:1,weeklyRemaining:221,fiveHourRemaining:237}
       if(op==='scan' && delay)await new Promise(resolve=>Object.assign(window,{releaseScan:resolve}))
       if(op==='scan')return {...structuredClone(state),queried:false}
       if(data.revision!==state.revision)throw Error('过期请求')
@@ -74,9 +74,38 @@ test('masked cards, edit, sorting, filters and widget isolation',async({page},in
   await button(page,'添加').click()
   await button(page,'完成').click()
   await expect(page.locator('.widget')).toContainText('可切换')
+  await expect(page.locator('.widget .metrics span')).toHaveText(['4账号','221%周额度','237%五小时额度'])
   expect((await calls(page)).slice(-1)).toEqual(['overview'])
   await page.getByRole('link',{name:'Codex 账号管家'}).click()
   await expect(page.locator('.cx-account')).toHaveCount(1)
+})
+test('widget shows uncapped totals, zero and missing quota independently',async({page},info)=>{
+  await start(page)
+  await page.setViewportSize({width:1024,height:640})
+  await page.evaluate(()=>{
+    const core=(window as any).__TAURI__.core, invoke=core.invoke
+    const totals=[[300,629],[0,null],[null,null]]
+    core.invoke=async(cmd:string,args:any)=>{
+      const data=await invoke(cmd,args)
+      if(args?.op!=='overview')return data
+      const [weeklyRemaining,fiveHourRemaining]=totals.shift()!
+      return {...data,total:7,weeklyRemaining,fiveHourRemaining}
+    }
+  })
+  await page.getByRole('link',{name:'首页'}).click()
+  await button(page,'添加小组件').click()
+  await button(page,'添加').click()
+  await button(page,'完成').click()
+  const widget=page.locator('.widget')
+  await expect(widget.locator('.metrics span')).toHaveText(['7账号','300%周额度','629%五小时额度'])
+  await widget.screenshot({path:info.outputPath('quota.png')})
+  for(const expected of [['7账号','0%周额度','—五小时额度'],['7账号','—周额度','—五小时额度']]){
+    await page.getByRole('link',{name:'Codex 账号管家'}).click()
+    await expect(page.locator('.cx-account')).toHaveCount(4)
+    await page.getByRole('link',{name:'首页'}).click()
+    await expect(widget.locator('.metrics span')).toHaveText(expected)
+  }
+  await expect(widget).toContainText('暂无有效额度')
 })
 test('private fields stay hidden until requested and clear on navigation',async({page})=>{
   await start(page)

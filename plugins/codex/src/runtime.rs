@@ -1,4 +1,9 @@
-use crate::{auth, model::Model, native, progress::Progress};
+use crate::{
+    auth,
+    model::{Model, Overview},
+    native,
+    progress::Progress,
+};
 use anyhow::{Context, Result, ensure};
 use plugin_api::{Platform, PluginManifest, PluginRuntime, PluginStatus};
 use serde_json::{Value, json};
@@ -28,7 +33,7 @@ struct Service {
 struct StateInfo {
     active: bool,
     running: Option<Run>,
-    summary: Value,
+    summary: Option<Overview>,
 }
 #[derive(Clone)]
 pub(crate) struct Run {
@@ -62,7 +67,11 @@ impl Service {
             let mut state = self.state.lock().unwrap();
             ensure!(state.active, "账号管家未启动");
             match op {
-                "overview" => return Ok(state.summary.clone()),
+                "overview" => {
+                    return Ok(state.summary.as_ref().map_or(Value::Null, |summary| {
+                        summary.view(jiff::Timestamp::now().as_second())
+                    }));
+                }
                 "progress" => return Ok(state.running.as_ref().map(Run::view).unwrap_or_default()),
                 "cancel" | "browser" => {
                     let current = state.running.clone().context("操作已结束")?;
@@ -91,13 +100,13 @@ impl Service {
             *guard = Some(Model::new(op == "demo")?);
             if op == "demo" {
                 let model = guard.as_ref().unwrap();
-                self.state.lock().unwrap().summary = model.summary();
+                self.state.lock().unwrap().summary = Some(model.summary());
                 return Ok(model.view());
             }
         }
         let model = guard.as_mut().unwrap();
         let result = model.request(op, data, &run);
-        self.state.lock().unwrap().summary = model.summary();
+        self.state.lock().unwrap().summary = Some(model.summary());
         result
     }
 }
@@ -174,6 +183,9 @@ mod tests {
         assert!(model["demo"].as_bool().unwrap());
         let summary = service.request("overview", json!({})).unwrap();
         assert_eq!(summary["total"], 4);
+        assert_eq!(summary["weeklyRemaining"], 221);
+        assert_eq!(summary["fiveHourRemaining"], 237);
+        assert!(summary.get("windows").is_none());
         assert!(!summary.to_string().contains("example"));
         service.state.lock().unwrap().running = Some(Run::new("switch"));
         assert!(runtime.can_shutdown().is_err());

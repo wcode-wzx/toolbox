@@ -210,7 +210,18 @@ pub struct Card<'a> {
     pub copy: Option<crate::logins::LocalCopy>,
     pub preference: Option<&'a Preference>,
 }
-impl Card<'_> {
+impl<'a> Card<'a> {
+    /// Use the same source for the account page and the home widget.
+    pub fn limits(&self, inventory: Option<&'a Inventory>) -> (Option<&'a [Window]>, bool) {
+        if self.kind == Kind::Current
+            && let Some(list) = inventory
+            && !list.windows.is_empty()
+        {
+            return (Some(&list.windows), false);
+        }
+        (self.summary.map(|s| s.windows.as_slice()), true)
+    }
+
     pub fn plan(&self) -> Option<&str> {
         self.session
             .and_then(|v| v.plan.as_deref())

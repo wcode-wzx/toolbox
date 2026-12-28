@@ -29,6 +29,37 @@ pub struct Model {
     auto_save: bool,
 }
 
+const WEEK: u64 = 7 * 24 * 60;
+const FIVE_HOURS: u64 = 5 * 60;
+
+// Hold only anonymous quota windows so a reset can take effect between CLI refreshes.
+pub struct Overview {
+    total: usize,
+    available: usize,
+    projects: Option<usize>,
+    demo: bool,
+    pending: bool,
+    windows: Vec<auth::Window>,
+}
+
+impl Overview {
+    pub fn view(&self, now: i64) -> Value {
+        let remaining = |minutes| {
+            self.windows
+                .iter()
+                .filter(|w| w.minutes == minutes && w.resets.is_none_or(|reset| reset > now))
+                .map(|w| u64::from(w.remaining))
+                .reduce(|sum, value| sum + value)
+        };
+        json!({
+            "total": self.total, "available": self.available, "projects": self.projects,
+            "demo": self.demo, "pending": self.pending,
+            "weeklyRemaining": remaining(WEEK),
+            "fiveHourRemaining": remaining(FIVE_HOURS)
+        })
+    }
+}
+
 fn field<'a>(data: &'a Value, key: &str) -> Result<&'a str> {
     data[key].as_str().context("操作参数不完整")
 }
@@ -124,11 +155,36 @@ impl Model {
             })
     }
 
-    pub fn summary(&self) -> Value {
-        let rows = cards::rows(&self.catalog, self.inventory.as_ref());
-        json!({"total":rows.len(),"available":rows.iter().filter(|r|r.kind==cards::Kind::Saved).count(),
-          "projects":self.catalog.live.as_ref().and_then(|v|v.current()).map(|v|v.len()),
-          "demo":self.profile.demo(),"pending":self.catalog.pending().is_some()})
+    pub fn summary(&self) -> Overview {
+        let list = self.inventory.as_ref();
+        let rows = cards::rows(&self.catalog, list);
+        let mut windows = Vec::new();
+        for row in &rows {
+            let Some(limits) = row.limits(list).0 else {
+                continue;
+            };
+            for minutes in [WEEK, FIVE_HOURS] {
+                if let Some(window) = limits
+                    .iter()
+                    .find(|w| w.minutes == minutes && w.remaining <= 100)
+                {
+                    windows.push(*window);
+                }
+            }
+        }
+        Overview {
+            total: rows.len(),
+            available: rows.iter().filter(|r| r.kind == cards::Kind::Saved).count(),
+            projects: self
+                .catalog
+                .live
+                .as_ref()
+                .and_then(|v| v.current())
+                .map(|v| v.len()),
+            demo: self.profile.demo(),
+            pending: self.catalog.pending().is_some(),
+            windows,
+        }
     }
 
     pub fn view(&self) -> Value {
@@ -137,14 +193,13 @@ impl Model {
         let list = self.inventory.as_ref();
         let rows = cards::rows(c, list);
         let accounts=rows.iter().map(|r|{
-            let live=list.filter(|_| r.kind==cards::Kind::Current).map(|i|&i.windows).filter(|w|!w.is_empty());
-            let limits=live.or_else(||r.summary.map(|s|&s.windows));
+            let (limits,cached)=r.limits(list);
             let id=r.owner.unwrap_or_default();
             json!({"id":id,"title":r.title(false),"alias":r.alias,"kind":r.kind.title(),"plan":r.plan(),
                 "workspace":r.session.and_then(|s|s.workspace.as_deref()),"group":r.group(),"pinned":r.pinned(),
                 "tags":r.preference.map(|v|v.tags.as_str()).unwrap_or_default(),
                 "used":r.used(),"added":r.summary.map(|s|s.added),"expires":r.expiry(),
-                "limits":limits,"cached":live.is_none(),"checked":r.summary.map(|s|s.checked),
+                "limits":limits,"cached":cached,"checked":r.summary.map(|s|s.checked),
                 "saved":r.copy==Some(logins::LocalCopy::Present),"indexed":r.copy.is_some(),
                 "roots":c.account_roots.get(id),"desktop":r.desktop.map(workspace::account_label)})
         }).collect::<Vec<_>>();
@@ -645,12 +700,56 @@ mod tests {
         data["revision"] = json!(m.revision);
         m.request(op, data, &Run::new(op))
     }
+
+    #[test]
+    fn overview_sums_each_visible_account_once_and_expires_windows_independently() -> Result<()> {
+        let mut model = Model::new(true)?;
+        let window = |minutes, remaining, reset| auth::Window {
+            minutes,
+            remaining,
+            resets: Some(reset),
+        };
+        let live = model.inventory.as_mut().unwrap();
+        live.windows = vec![window(WEEK, 0, 30), window(FIVE_HOURS, 29, 20)];
+        let current = live.desktop_owner.clone().unwrap();
+        model.catalog.cards.clear();
+        // A cached copy of the current account must not supplement live readings.
+        for id in (0..7).map(|i| format!("test-{i}")).chain([current]) {
+            model.catalog.cards.insert(
+                id,
+                cards::Summary {
+                    windows: vec![
+                        window(WEEK, 50, 10),
+                        window(FIVE_HOURS, 100, 20),
+                        window(FIVE_HOURS, 100, 20),
+                        window(60, 90, 40),
+                    ],
+                    ..Default::default()
+                },
+            );
+        }
+        model
+            .catalog
+            .prefs
+            .entry("test-6".into())
+            .or_default()
+            .hidden = true;
+        let summary = model.summary();
+        assert_eq!(summary.view(1)["weeklyRemaining"], 300);
+        assert_eq!(summary.view(1)["fiveHourRemaining"], 629);
+        assert_eq!(summary.view(10)["weeklyRemaining"], 0);
+        assert_eq!(summary.view(10)["fiveHourRemaining"], 629);
+        assert_eq!(summary.view(20)["fiveHourRemaining"], Value::Null);
+        assert_eq!(summary.view(30)["weeklyRemaining"], Value::Null);
+        Ok(())
+    }
+
     #[test]
     fn demo_routes_validate_revision_and_restore_only_selected_paths() -> Result<()> {
         let mut m = Model::new(true)?;
         let view = m.view();
         assert!(!view.to_string().contains("alex@example"));
-        assert!(!m.summary().to_string().contains("Projects"));
+        assert!(!m.summary().view(0).to_string().contains("Projects"));
         assert!(act(&mut m, "quit", json!({})).is_err());
         assert!(act(&mut m, "originalField", json!({})).is_err());
         let path = view["sources"][0]["rows"][0]["path"].clone();
