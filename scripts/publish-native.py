@@ -38,7 +38,7 @@ def digest(path):
 
 def download(url, path):
     run('curl', '-q', '-fsSL', '--proto', '=https', '--proto-redir', '=https',
-        '--max-time', '150', '--retry', '3', '-o', path, url)
+        '--max-time', '150', '--retry', '3', '--retry-all-errors', '-o', path, url)
 
 
 def check_tip(sha):
