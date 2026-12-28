@@ -382,6 +382,7 @@ mod tests {
             "codex_action",
             "proxygo_list_hosts",
             "health_action",
+            "health_overview",
             "cache_scan",
             "cache_clean",
         ] {
@@ -424,8 +425,10 @@ mod tests {
             plugin.info.started = true;
         }
         assert!(registry.handler("health_action").is_ok());
+        assert!(registry.handler("health_overview").is_ok());
         registry.configure("health", disabled).unwrap();
         assert!(registry.handler("health_action").is_err());
+        assert!(registry.handler("health_overview").is_err());
         assert!(registry.handler("cache_scan").is_ok());
         assert!(registry.handler("cache_clean").is_ok());
         registry.configure("cache", disabled).unwrap();

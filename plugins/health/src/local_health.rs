@@ -640,6 +640,48 @@ impl Monitor {
     }
 }
 
+// The dashboard never receives raw reports, addresses, routes or error text.
+#[derive(Serialize)]
+pub struct Overview {
+    running: bool,
+    minutes: u32,
+    failed: bool,
+    latest: Option<CheckSummary>,
+}
+
+#[derive(Serialize)]
+struct CheckSummary {
+    time: u64,
+    reachable: usize,
+    total: usize,
+    tun: Option<bool>,
+}
+
+impl Snapshot {
+    fn overview(&self) -> Overview {
+        Overview {
+            running: self.running,
+            minutes: self.minutes,
+            failed: self.error.is_some(),
+            latest: self.history.front().map(|report| CheckSummary {
+                time: report.time,
+                reachable: report.sites.iter().filter(|s| s.error.is_none()).count(),
+                total: report.sites.len(),
+                tun: report.tun,
+            }),
+        }
+    }
+}
+
+#[tauri::command(rename = "health_overview")]
+pub fn overview(monitor: tauri::State<'_, Monitor>) -> Result<Overview, String> {
+    let state = monitor.0.lock().map_err(|_| "本机体检状态不可用")?;
+    if !state.active {
+        return Err("本机体检已停用".into());
+    }
+    Ok(state.snapshot.overview())
+}
+
 #[tauri::command(rename = "health_action")]
 pub fn local_health(
     request: Action,
@@ -674,6 +716,35 @@ pub fn local_health(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn overview_summarizes_only_latest_check_without_private_fields() {
+        let mut snapshot = Snapshot::default();
+        assert!(snapshot.overview().latest.is_none());
+        snapshot.minutes = 15;
+        snapshot.history.push_front(Report::default());
+        snapshot.history.push_front(Report {
+            time: 12,
+            tun: Some(true),
+            selection: Some("private-node".into()),
+            resolver: Some("203.0.113.12".parse().unwrap()),
+            sites: vec![
+                Site::default(),
+                Site {
+                    error: Some("private error".into()),
+                    ..Site::default()
+                },
+            ],
+            ..Report::default()
+        });
+        assert_eq!(
+            serde_json::to_value(snapshot.overview()).unwrap(),
+            json!({
+                "minutes":15,"running":false,"failed":false,
+                "latest":{"time":12,"tun":true,"reachable":1,"total":2}
+            })
+        );
+    }
 
     #[test]
     fn resolver_is_not_client_or_subnet() {

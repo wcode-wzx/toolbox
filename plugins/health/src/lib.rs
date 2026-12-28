@@ -104,5 +104,5 @@ impl PluginRuntime for HealthRuntime {
 }
 
 pub fn invoke_handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![local_health::local_health]
+    tauri::generate_handler![local_health::local_health, local_health::overview]
 }

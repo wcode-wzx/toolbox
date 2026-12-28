@@ -1,20 +1,16 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,ref,watch,watchEffect} from 'vue'
 import {HardDrive,RefreshCw,Trash2} from 'lucide-vue-next'
 import {createApi} from '../../src/api'
+import {bytes,summary} from './summary'
 import ToolPage from '../../src/ToolPage.vue'
 const props=defineProps<{active:boolean}>()
 const api=createApi('cache')
 const dialog=ref<HTMLDialogElement>()
-function bytes(n=0) {
-  let i=0
-  while(n>=1024 && i<4){n/=1024;i++}
-  return n.toFixed(i?1:0)+' '+['B','KB','MB','GB','TB'][i]
-}
 type Target={id:string,name:string,available:boolean,cleanable:boolean,size_bytes:number,description:string,detail:string,path:string}
 type Progress={percent:number,message:string}
 const targets=ref<Target[]>([]),ids=ref<string[]>([])
-const busy=ref(''),scanned=ref(false),error=ref(''),progress=ref<Progress>()
+const busy=ref(''),scannedAt=ref(0),error=ref(''),progress=ref<Progress>()
 const available=computed(()=>targets.value.filter(t=>t.cleanable && t.available && t.size_bytes))
 const total=computed(()=>available.value.reduce((n,t)=>n+t.size_bytes,0))
 async function scan() {
@@ -23,17 +19,21 @@ async function scan() {
   progress.value=undefined
   ids.value=[]
   try {
-    targets.value=(await api<{targets:Target[]}>('scan')).targets
-    scanned.value=true
+    const result=await api<{targets:Target[],scanned_at:number}>('scan')
+    targets.value=result.targets
+    scannedAt.value=result.scanned_at
   }catch(e){targets.value=[];error.value=String(e)}
   finally{busy.value=''}
 }
 watch(()=>props.active,active=>{
   if(!active)dialog.value?.close()
-  else if(!scanned.value&&!busy.value)scan()
+  else if(!scannedAt.value&&!busy.value)scan()
 },{immediate:true})
 let disposed=false
-onBeforeUnmount(()=>disposed=true)
+watchEffect(()=>{
+  summary.value={busy:busy.value,failed:!!error.value,scannedAt:scannedAt.value,bytes:total.value,count:available.value.length}
+})
+onBeforeUnmount(()=>{disposed=true;summary.value=undefined})
 const selected=computed(()=>available.value.filter(t=>ids.value.includes(t.id)))
 async function clean(){
   dialog.value?.close()

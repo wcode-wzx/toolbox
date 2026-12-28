@@ -42,12 +42,16 @@
     await expectBlocked('proxygo_list_hosts')
     const read = {request:{action:'read'}}
     await expectBlocked('health_action',read)
+    await expectBlocked('health_overview')
     await expectBlocked('cache_scan')
     await invoke('host_open_plugin',{id:'health'})
     if (!Array.isArray((await invoke('health_action',read)).history)) throw Error('体检快照无效')
+    const health = await invoke('health_overview')
+    if (health.latest !== null || health.running || health.minutes) throw Error('体检摘要应为空')
     await invoke('host_open_plugin',{id:'cache'})
     await invoke('host_configure_plugin',{id:'health',enabled:false,startup:false})
     await expectBlocked('health_action',read)
+    await expectBlocked('health_overview')
     if (!Array.isArray((await invoke('cache_scan')).targets)) throw Error('缓存扫描结果无效')
     try {
       await invoke('cache_clean',{request:{ids:[]}})
