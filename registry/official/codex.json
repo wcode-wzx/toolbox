@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "codex",
+  "name": "Codex 账号管家",
+  "version": "0.16.0",
+  "description": "多账号切换、额度查看、工作区快照与恢复",
+  "category": "开发",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "builtin",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": [
+    "macos",
+    "linux"
+  ],
+  "capabilities": [
+    "credentials",
+    "workspace",
+    "processes"
+  ],
+  "background": false,
+  "widgets": [
+    {
+      "id": "summary",
+      "name": "账号概览"
+    }
+  ]
+}

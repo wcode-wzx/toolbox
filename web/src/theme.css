@@ -165,3 +165,22 @@ input{accent-color:var(--accent);margin:0}
 .widget[draggable=true] header{flex-wrap:wrap;gap:4px}
 .widget[draggable=true] .tools{gap:0}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important}}
+
+.rail .credit{flex-direction:column;gap:2px;font-size:10px;width:62px;height:50px;white-space:nowrap}
+.rail .credit svg{width:18px;height:18px}
+.project-address{margin:8px 0 20px;border-radius:9px;padding:10px;background:var(--canvas);user-select:text}
+.about-project footer{flex-wrap:wrap;font-size:12px;color:var(--muted)}
+.about-project .actions{margin:0 0 0 auto}
+.dashboard{min-height:100%;display:flex;flex-direction:column;padding-bottom:14px}
+.project-footer{margin-top:auto;padding-top:18px;justify-content:flex-start;gap:6px;color:var(--muted);font-size:12px}
+.project-footer button{padding:3px;gap:3px;user-select:text}
+.project-footer svg{width:13px;height:13px}
+@media(max-height:720px){
+  .rail{padding:14px 0 10px;gap:5px}
+  .rail .logo{margin-bottom:6px}
+}
+@media(max-height:720px){
+  .dashboard{padding-bottom:6px}
+  .project-footer{padding-top:4px}
+  .project-footer button{min-height:26px}
+}

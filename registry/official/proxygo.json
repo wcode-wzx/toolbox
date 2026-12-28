@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "proxygo",
+  "name": "ProxyGo",
+  "version": "0.2.1",
+  "description": "SSH 反向代理隧道、远程镜像源体检与 Docker 配置",
+  "category": "网络",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "builtin",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": [
+    "macos",
+    "windows"
+  ],
+  "capabilities": [
+    "ssh",
+    "network"
+  ],
+  "background": true,
+  "widgets": [
+    {
+      "id": "connections",
+      "name": "隧道连接"
+    },
+    {
+      "id": "traffic",
+      "name": "实时流量"
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "plugins": [
+    {
+      "schemaVersion": 1,
+      "id": "cache",
+      "name": "缓存清理",
+      "version": "0.1.0",
+      "description": "扫描和清理本机开发工具缓存",
+      "category": "系统",
+      "repository": "wcode-wzx/toolbox",
+      "official": true,
+      "runtime": "builtin",
+      "apiVersion": 1,
+      "minHostVersion": "0.1.0",
+      "platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "capabilities": [
+        "cache-cleanup",
+        "filesystem"
+      ],
+      "background": false,
+      "widgets": [
+        {
+          "id": "summary",
+          "name": "缓存概览"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "codex",
+      "name": "Codex 账号管家",
+      "version": "0.16.0",
+      "description": "多账号切换、额度查看、工作区快照与恢复",
+      "category": "开发",
+      "repository": "wcode-wzx/toolbox",
+      "official": true,
+      "runtime": "builtin",
+      "apiVersion": 1,
+      "minHostVersion": "0.1.0",
+      "platforms": [
+        "macos",
+        "linux"
+      ],
+      "capabilities": [
+        "credentials",
+        "workspace",
+        "processes"
+      ],
+      "background": false,
+      "widgets": [
+        {
+          "id": "summary",
+          "name": "账号概览"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "frameport",
+      "name": "Frameport",
+      "version": "0.2.0",
+      "description": "索尼 α6700 无线照片同步、选片与导入",
+      "category": "影像",
+      "repository": "wcode-wzx/toolbox",
+      "official": true,
+      "runtime": "builtin",
+      "apiVersion": 1,
+      "minHostVersion": "0.1.0",
+      "platforms": [
+        "macos"
+      ],
+      "capabilities": [
+        "camera",
+        "credentials",
+        "background-sync"
+      ],
+      "background": true,
+      "widgets": [
+        {
+          "id": "camera",
+          "name": "相机状态"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "health",
+      "name": "本机体检",
+      "version": "0.1.0",
+      "description": "Clash/Mihomo 本机网络、DNS 和分流体检",
+      "category": "网络",
+      "repository": "wcode-wzx/toolbox",
+      "official": true,
+      "runtime": "builtin",
+      "apiVersion": 1,
+      "minHostVersion": "0.1.0",
+      "platforms": [
+        "macos",
+        "windows",
+        "linux"
+      ],
+      "capabilities": [
+        "local-network",
+        "diagnostics"
+      ],
+      "background": true,
+      "widgets": [
+        {
+          "id": "summary",
+          "name": "网络体检"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "id": "proxygo",
+      "name": "ProxyGo",
+      "version": "0.2.1",
+      "description": "SSH 反向代理隧道、远程镜像源体检与 Docker 配置",
+      "category": "网络",
+      "repository": "wcode-wzx/toolbox",
+      "official": true,
+      "runtime": "builtin",
+      "apiVersion": 1,
+      "minHostVersion": "0.1.0",
+      "platforms": [
+        "macos",
+        "windows"
+      ],
+      "capabilities": [
+        "ssh",
+        "network"
+      ],
+      "background": true,
+      "widgets": [
+        {
+          "id": "connections",
+          "name": "隧道连接"
+        },
+        {
+          "id": "traffic",
+          "name": "实时流量"
+        }
+      ]
+    }
+  ]
+}

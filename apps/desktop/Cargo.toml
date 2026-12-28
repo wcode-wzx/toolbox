@@ -10,6 +10,7 @@ description = "Toolbox host app: one Tauri shell for built-in tool plugins"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+plugin-store = { path = "../../crates/plugin-store" }
 plugin-api = { path = "../../crates/plugin-api" }
 plugin-proxygo = { path = "../../plugins/proxygo" }
 plugin-health = { path = "../../plugins/health" }

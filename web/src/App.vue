@@ -4,7 +4,8 @@ import {useRouter} from 'vue-router'
 import {useReorder} from './reorder'
 import {tasks} from './activity'
 import Notice from './Notice.vue'
-import { House, Settings, X, Monitor, Sun, Moon, ListChecks, PinOff, SlidersHorizontal, ArrowUpRight } from 'lucide-vue-next'
+import { author, githubUrl, openGithub } from './github'
+import { Github, Store, Copy, House, Settings, X, Monitor, Sun, Moon, ListChecks, PinOff, SlidersHorizontal, ArrowUpRight } from 'lucide-vue-next'
 import toolboxIcon from '../../apps/desktop/icons/toolbox.svg?inline'
 import { host, type Plugin } from './api'
 import { ui, useToolbox, toggle } from './store'
@@ -49,6 +50,17 @@ function dismissTip(event: KeyboardEvent) {
   if (event.key === 'Escape') hideTip()
 }
 const tipEvents = {mouseenter:showTip, mouseleave:hideTip, focus:showTip, blur:hideTip}
+const about = ref<HTMLDialogElement>()
+const linkMessage = ref('')
+async function projectLink(copy: boolean) {
+  try {
+    if (copy) await navigator.clipboard.writeText(githubUrl)
+    else await openGithub()
+    linkMessage.value = copy ? '地址已复制' : ''
+  } catch {
+    linkMessage.value = '操作失败，请选中上方地址手动复制'
+  }
+}
 const settings = ref<HTMLDialogElement>()
 const exitDialog = ref<HTMLDialogElement>()
 const exitMessage = ref('')
@@ -123,9 +135,22 @@ onUnmounted(() => {
       :aria-busy="store.opening.has(p.id)" v-on="{...tipEvents,...rail.events(p.id)}">
       <component :is="ui(p).icon" /><i v-if="tasks[p.id]" class="activity-dot"/>
     </RouterLink>
-    <RouterLink class="prefs" to="/activity" aria-label="任务中心" v-on="tipEvents"><ListChecks/><i v-if="Object.keys(tasks).length" class="activity-dot"/></RouterLink>
+    <RouterLink class="prefs" to="/store" aria-label="插件商店" v-on="tipEvents"><Store/></RouterLink>
+    <RouterLink to="/activity" aria-label="任务中心" v-on="tipEvents"><ListChecks/><i v-if="Object.keys(tasks).length" class="activity-dot"/></RouterLink>
     <button aria-label="设置" v-on="tipEvents" @click="settings?.showModal(); sync()"><Settings /></button>
+    <button class="credit" :aria-label="'作者 '+author+' · '+githubUrl" v-on="tipEvents"
+      @click="linkMessage=''; about?.showModal()"><Github/><span>{{author}}</span></button>
   </nav>
+  <dialog ref="about" aria-label="关于 Toolbox" class="about-project">
+    <header><h2><img :src="toolboxIcon" width="32" alt="">Toolbox</h2>
+      <button aria-label="关闭" @click="about?.close()"><X/></button></header>
+    <p>作者 {{author}}</p>
+    <div class="project-address">{{githubUrl}}</div>
+    <footer><span role="status">{{linkMessage}}</span><div class="actions">
+      <button class="outline" @click="projectLink(true)"><Copy/>复制地址</button>
+      <button class="primary" @click="projectLink(false)"><Github/>打开 GitHub</button>
+    </div></footer>
+  </dialog>
   <dialog ref="menu" class="rail-menu" aria-label="侧栏快捷操作" @click="menu?.close()">
     <template v-if="selected">
       <button @click="router.push('/plugin/'+selected.id)"><ArrowUpRight/>打开<kbd>⌘ / Ctrl {{pinned.indexOf(selected)+1}}</kbd></button>

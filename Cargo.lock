@@ -2593,6 +2593,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "plugin-store"
+version = "0.1.0"
+dependencies = [
+ "plugin-api",
+ "semver",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "png"
 version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3824,6 +3834,7 @@ dependencies = [
  "plugin-frameport",
  "plugin-health",
  "plugin-proxygo",
+ "plugin-store",
  "serde",
  "serde_json",
  "tauri",

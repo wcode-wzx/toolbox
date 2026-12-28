@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "health",
+  "name": "本机体检",
+  "version": "0.1.0",
+  "description": "Clash/Mihomo 本机网络、DNS 和分流体检",
+  "category": "网络",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "builtin",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "capabilities": [
+    "local-network",
+    "diagnostics"
+  ],
+  "background": true,
+  "widgets": [
+    {
+      "id": "summary",
+      "name": "网络体检"
+    }
+  ]
+}

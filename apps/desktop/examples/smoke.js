@@ -1,7 +1,8 @@
 (async () => {
   const {invoke} = window.__TAURI__.core
   const wait = async (get, name) => {
-    for (let i = 0; i < 100; i++) {
+    const start=Date.now()
+    for (let i = 0; i < 100 && Date.now()-start<10000; i++) {
       if (get()) return get()
       await new Promise(r => setTimeout(r, 80))
     }
@@ -13,9 +14,15 @@
   }
   try {
     const id = 'proxygo'
-    const button = await wait(() => document.querySelector('.launch'), '首页')
+    await wait(() => document.querySelector('.launch'), '首页')
     await wait(() => document.querySelector('.rail img.logo')?.naturalWidth > 0, 'Toolbox 图标')
     await expectBlocked('proxygo_list_hosts')
+    const catalog = await invoke('host_store_catalog', {mode:'local'})
+    if (!catalog.entries.some(p => p.id==='proxygo' && p.installedVersion)) throw Error('插件商店索引无效')
+    document.querySelector('.rail a[href="#/store"]').click()
+    await wait(() => document.querySelector('.marketplace [data-id=proxygo] .launch'), '商店列表')
+    document.querySelector('.rail a[href="#/"]').click()
+    const button = await wait(() => document.querySelector('.dashboard .launch'), '返回首页')
     const statuses = []
     const unsubscribe = await window.__TAURI__.event.listen('host:status', e => statuses.push(e.payload))
     button.click()
@@ -83,6 +90,7 @@
       const fp = (op,data={}) => invoke('frameport_action',{op,data})
       const click = async selector => (await wait(() => document.querySelector(selector+':not(:disabled)'),selector)).click()
       frameport.click()
+      await wait(() => !document.hidden, '演示相机窗口可见')
       await click('.fp-hero button')
       await wait(() => document.querySelectorAll('.fp-art img').length===8, '相机缩略图')
       await click('.fp-photo')

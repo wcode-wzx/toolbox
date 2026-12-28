@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import PluginBadge from './PluginBadge.vue'
 import {useReorder} from './reorder'
+import { author, githubUrl, openGithub } from './github'
 import { GripVertical, ArrowDown, ArrowUp, ArrowUpRight, Camera, Check, ChevronsLeftRight, LayoutGrid, PanelsTopLeft,
   Pin, PinOff, Plus, SlidersHorizontal, Terminal, X, Box, Laptop, PencilLine } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
@@ -75,7 +76,7 @@ function open(p: Plugin) {
 
 <template>
   <div class="home" @keydown.esc="!dialog?.open && (editing=false)">
-    <div class="canvas">
+    <div class="canvas dashboard">
       <header class="page-title"><h1>首页</h1></header>
       <section>
         <header>
@@ -140,6 +141,10 @@ function open(p: Plugin) {
           </article>
         </div>
       </section>
+      <footer class="project-footer">
+        <span>作者 {{author}}</span><span aria-hidden="true">·</span>
+        <button @click="openGithub().catch(e=>store.error=String(e))">{{githubUrl}}<ArrowUpRight/></button>
+      </footer>
     </div>
     <dialog ref="dialog" :aria-label="managing?'管理插件':'添加小组件'" @cancel.prevent="cancel">
       <header><h2>{{managing?'管理插件':'添加小组件'}}</h2><button :disabled="store.busy" aria-label="关闭" @click="cancel"><X/></button></header>

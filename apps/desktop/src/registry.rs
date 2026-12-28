@@ -162,10 +162,10 @@ fn builtins() -> Vec<Plugin> {
             id: "codex",
             name: "Codex 账号管家",
             version: "0.16.0",
-            description: "多账号切换、工作区快照与恢复",
+            description: "多账号切换、额度查看、工作区快照与恢复",
             entry: Some("codex"),
             platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Linux],
-            capabilities: vec!["credentials", "workspace"],
+            capabilities: vec!["credentials", "workspace", "processes"],
             background: false,
         }),
         Plugin::builtin(
@@ -317,11 +317,22 @@ impl Registry {
         Ok(())
     }
 
+    pub(crate) fn installed(&self) -> Vec<PluginManifest> {
+        self.plugins
+            .iter()
+            .filter(|p| p.info.available)
+            .map(|p| p.info.manifest.clone())
+            .collect()
+    }
+
     fn handler(&mut self, command: &str) -> Result<Handler, String> {
         let (id, _) = command.split_once('_').ok_or("缺少插件命名空间")?;
         let plugin = self.plugin_mut(id)?;
         if !plugin.info.options.enabled || !plugin.info.started {
             return Err("插件未启动或已停用".into());
+        }
+        if !plugin_api::permissions::allows(&plugin.info.manifest, command) {
+            return Err("命令未声明或插件权限不足".into());
         }
         Ok(plugin
             .implementation
@@ -402,6 +413,41 @@ pub fn dispatch(invoke: Invoke<Wry>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn store_matches_compiled_manifests_and_permissions() {
+        let index = plugin_store::Registry::parse(plugin_store::BUNDLED).unwrap();
+        assert_eq!(
+            index
+                .plugins
+                .iter()
+                .filter(|p| p.runtime == plugin_store::Runtime::Builtin)
+                .count(),
+            builtins().len()
+        );
+        for plugin in builtins() {
+            let local = plugin.info.manifest;
+            let entry = index.plugins.iter().find(|p| p.id == local.id).unwrap();
+            assert_eq!(entry.name, local.name);
+            assert_eq!(entry.version.to_string(), local.version);
+            assert_eq!(entry.description, local.description);
+            assert_eq!(entry.platforms, local.platforms);
+            assert_eq!(entry.capabilities, local.capabilities);
+            assert_eq!(entry.background, local.background);
+        }
+        let mut cache = plugin_cache::manifest();
+        assert!(plugin_api::permissions::allows(&cache, "cache_clean"));
+        cache.capabilities.retain(|c| *c != "cache-cleanup");
+        assert!(plugin_api::permissions::allows(&cache, "cache_scan"));
+        for cmd in [
+            "cache_clean",
+            "cache_unknown",
+            "proxygo_overview",
+            "host_open_plugin",
+        ] {
+            assert!(!plugin_api::permissions::allows(&cache, cmd));
+        }
+    }
 
     #[test]
     fn unique_namespaces_and_gated_routing() {

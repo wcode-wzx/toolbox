@@ -13,6 +13,7 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path:'/', name:'home', component: () => import('./Home.vue') },
+    { path:'/store', name:'store', component: () => import('./Store.vue') },
     { path:'/activity', name:'activity', component: () => import('./ActivityCenter.vue') },
     { path:'/plugin/:id', name:'plugin', component: () => import('./WorkspaceHost.vue') },
     { path:'/:other(.*)', redirect:'/' },

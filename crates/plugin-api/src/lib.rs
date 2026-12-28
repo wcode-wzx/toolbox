@@ -7,10 +7,11 @@
 //! explicitly by the host app, because `generate_handler!` needs the
 //! concrete function list at compile time.
 
-use serde::Serialize;
+pub mod permissions;
+use serde::{Deserialize, Serialize};
 
 /// Operating systems a plugin can declare support for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     Macos,
@@ -39,9 +40,7 @@ impl Platform {
 /// Static description of one built-in plugin.
 ///
 /// `capabilities` is intentionally a list of short strings (`"ssh"`,
-/// `"camera"`, `"cache-cleanup"`, ...) so new tools can declare what they
-/// need without changing this crate first. The host uses them for display
-/// and, later, for permission prompts.
+/// `"camera"`, `"cache-cleanup"`, ...). See [permissions] for the host policy.
 #[derive(Debug, Clone, Serialize)]
 pub struct PluginManifest {
     /// Stable id, also used as the web folder name: `web/plugins/<id>/`.

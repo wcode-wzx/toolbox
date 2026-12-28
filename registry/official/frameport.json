@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "frameport",
+  "name": "Frameport",
+  "version": "0.2.0",
+  "description": "索尼 α6700 无线照片同步、选片与导入",
+  "category": "影像",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "builtin",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": [
+    "macos"
+  ],
+  "capabilities": [
+    "camera",
+    "credentials",
+    "background-sync"
+  ],
+  "background": true,
+  "widgets": [
+    {
+      "id": "camera",
+      "name": "相机状态"
+    }
+  ]
+}

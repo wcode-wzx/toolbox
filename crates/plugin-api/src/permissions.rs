@@ -1,0 +1,61 @@
+//! The host grants only capabilities compiled into the local manifest.
+//! A remote store listing is never a source of authority.
+use super::PluginManifest;
+
+pub fn description(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "ssh" => "读取 SSH 配置并连接远程主机",
+        "network" => "检测代理、建立隧道并配置远程网络服务",
+        "camera" => "连接相机并导入照片",
+        "credentials" => "读取和保存账号或设备凭据",
+        "background-sync" => "在窗口隐藏时同步照片",
+        "workspace" => "备份、切换和恢复本机工作区",
+        "processes" => "检查和管理 Codex 进程",
+        "local-network" => "访问本机代理和网络配置",
+        "diagnostics" => "执行 DNS 和网络连通性检测",
+        "cache-cleanup" => "执行所选开发工具的缓存清理",
+        "filesystem" => "扫描和访问本机缓存目录",
+        _ => return None,
+    })
+}
+
+pub fn allows(manifest: &PluginManifest, command: &str) -> bool {
+    let Some((id, action)) = command.split_once('_') else {
+        return false;
+    };
+    if id != manifest.id {
+        return false;
+    }
+    let required: &[&str] = match (id, action) {
+        ("cache", "scan" | "cancel") => &["filesystem"],
+        ("cache", "clean") => &["filesystem", "cache-cleanup"],
+        ("health", "action" | "overview") => &["local-network", "diagnostics"],
+        ("codex", "action") => &["credentials", "workspace", "processes"],
+        ("frameport", "action") => &["camera", "credentials", "background-sync"],
+        ("frameport", "fullscreen") => &["camera"],
+        (
+            "proxygo",
+            "list_hosts" | "host_states" | "scan_ssh_config" | "choose_ssh_config"
+            | "import_ssh_hosts" | "save_host" | "delete_host",
+        ) => &["ssh"],
+        ("proxygo", "detect_proxies" | "test_proxy_target") => &["network"],
+        (
+            "proxygo",
+            "start_tunnel"
+            | "stop_tunnel"
+            | "close_stream"
+            | "test_ssh"
+            | "check_remote_port"
+            | "docker_compose_config"
+            | "docker_config"
+            | "apply_shell"
+            | "remove_shell"
+            | "mirror_operation"
+            | "overview",
+        ) => &["ssh", "network"],
+        _ => return false,
+    };
+    required
+        .iter()
+        .all(|cap| manifest.capabilities.contains(cap))
+}

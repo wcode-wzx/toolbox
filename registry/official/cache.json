@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "cache",
+  "name": "缓存清理",
+  "version": "0.1.0",
+  "description": "扫描和清理本机开发工具缓存",
+  "category": "系统",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "builtin",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "capabilities": [
+    "cache-cleanup",
+    "filesystem"
+  ],
+  "background": false,
+  "widgets": [
+    {
+      "id": "summary",
+      "name": "缓存概览"
+    }
+  ]
+}
