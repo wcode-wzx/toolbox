@@ -4,7 +4,7 @@ Toolbox 是基于 Tauri 2、Rust Workspace 和 Vue 3 的桌面工具箱。首页
 
 ## 本地运行
 
-macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。默认包含账号管家和 Frameport，还需要 Go 1.27.1+ 和 macOS 13+。仅构建宿主和 ProxyGo 时可使用 `cargo run --locked -p toolbox-desktop --no-default-features`。本机用 `env.sh` 选择 26.5 SDK。
+macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。默认包含账号管家和 Frameport，还需要 Go 1.27.1+ 和 macOS 13+。省略 Frameport 和账号管家时可使用 `cargo run --locked -p toolbox-desktop --no-default-features`。本机用 `env.sh` 选择 26.5 SDK。
 
 ```sh
 . ./env.sh
@@ -28,7 +28,14 @@ cargo run --locked -p toolbox-desktop
 - 「连接监控」显示连接状态、速率、流量曲线和 TCP 连接。可单独关闭连接，停止全部隧道前会再次确认。
 - 「镜像源管理」可切换主机，扫描 APT 和 pip 配置，比较直连、代理和镜像，或用环境模板预检多台主机。预览中只应用勾选项。上次写入待核对时先重新扫描，按提示恢复原配置。
 - 「Docker 配置」将镜像地址保存到当前主机记录，生成可复制的 Compose 和 daemon.json 片段。
-- 「本机体检」和「缓存清理」独立于 SSH。体检支持定时监测、查看历史和复制脱敏报告。缓存扫描后需勾选项目并确认才会清理。
+
+## 本机体检
+
+从首页或侧栏单独打开，停用 ProxyGo 不影响检测。打开页面只读取当前状态。可单次检测，也可按 5、15、30 或 60 分钟的间隔监测。切换插件后定时监测继续运行，停用本机体检或退出 Toolbox 会清空内存中的设置和历史记录。IP 默认隐藏，复制报告会省略 IP、节点名和密钥。
+
+## 缓存清理
+
+首次打开时扫描本机开发工具缓存。勾选可清理项目后，核对清单并确认才会执行清理。执行期间可查看进度，完成后自动重新扫描并显示释放的空间和失败项。
 
 ## Frameport
 
@@ -51,7 +58,7 @@ cargo run --locked -p toolbox-desktop
 - **偏好设置**。按工作区选择客户端、退出提示和切换后自动启动。刷新时自动保存当前登录默认关闭，可在设置中启用，或在账号详情手动保存。清除账号数据会删除对应目录记录且不生成备份，无法撤销。导出通过系统文件选择器写入私密 JSON，不把登录令牌交给 WebView 或剪贴板。
 - **隔离示例**。侧栏「体验示例」使用临时 JSON 和 SQLite，可练习保存快照、恢复和撤销。示例中禁用真实账号和进程操作。首页小组件只读取已加载的汇总，不启动 CLI 或读取凭据。
 
-本机凭据操作沿用文件认证模式。浏览器登录需要联网。Linux 的系统确认和路径选择使用 `/usr/bin/zenity`，浏览器使用 `/usr/bin/xdg-open`。仅启用账号管家和 ProxyGo 时可运行 `cargo run --locked -p toolbox-desktop --no-default-features --features codex`。
+本机凭据操作沿用文件认证模式。浏览器登录需要联网。Linux 的系统确认和路径选择使用 `/usr/bin/zenity`，浏览器使用 `/usr/bin/xdg-open`。构建时若只需跳过 Frameport，可运行 `cargo run --locked -p toolbox-desktop --no-default-features --features codex`。
 
 ## macOS 打包
 
@@ -64,7 +71,9 @@ cargo run --locked -p toolbox-desktop
 | `apps/desktop/src/main.rs`、`desktop.rs` | 单实例、托盘、窗口、登录启动、退出协调 |
 | `apps/desktop/src/registry.rs`、`lib.rs` | 内置插件注册、平台筛选、状态持久化、命令分发 |
 | `crates/plugin-api` | PluginManifest、PluginRuntime、PluginStatus |
-| `plugins/proxygo` | SSH、镜像源、体检、缓存清理、后台监控和小组件摘要 |
+| `plugins/proxygo` | SSH、镜像源、Docker 配置、后台监控和小组件摘要 |
+| `plugins/health`、`web/plugins/health` | 本机网络体检、定时监测和报告，命令为 `health_action` |
+| `plugins/cache`、`web/plugins/cache` | 缓存扫描和清理，命令为 `cache_scan`、`cache_clean`，进度事件为 `cache:progress` |
 | `plugins/frameport` | Go 相机桥、钥匙串、图库和缓存、后台同步与传输队列 |
 | `web/plugins/frameport` | Vue 工作区、图库、预览、选片与相机状态小组件 |
 | `plugins/codex` | CLI 会话、私有登录库、本机进程、双文件状态、备份和恢复 |
@@ -72,7 +81,7 @@ cargo run --locked -p toolbox-desktop
 | `web/src` | Vue、TypeScript、Pinia、Vue Router、主题和宿主界面 |
 | `web/plugins/proxygo` | 插件入口、工作区、业务页面及小组件 |
 
-三个插件均使用 Vue 和 TypeScript，共用工作区布局、侧栏、主题和基础控件。插件专用样式使用各自的类名前缀。宿主与插件共享同一个 WebView，命令前缀用于路由，清单的 capabilities 只描述能力。当前仅支持可信内置插件。
+五个插件均使用 Vue 和 TypeScript，共用工作区布局、侧栏、主题和基础控件。插件专用样式使用各自的类名前缀。宿主与插件共享同一个 WebView，命令前缀用于路由，清单的 capabilities 只描述能力。当前仅支持可信内置插件。
 
 ## 新增内置插件
 
@@ -102,5 +111,5 @@ Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测�
 
 ## 迁移边界
 
-- ProxyGo 的工作区和小组件已迁入 Vue。主机配置和恢复记录沿用原生后端，镜像库及环境模板沿用原有本地存储键。
+- ProxyGo 的工作区和小组件已迁入 Vue。主机配置和恢复记录沿用原生后端，镜像库及环境模板沿用原有本地存储键。本机体检和缓存清理已拆为独立插件。
 - Frameport 已作为 macOS 内置插件接入。Codex 账号管家已接入 macOS 和 Linux 构建，保留独立版的存储格式、写锁及校验流程。独立版命令行入口不随 Toolbox 分发。

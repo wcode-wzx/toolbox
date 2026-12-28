@@ -34,7 +34,7 @@ export function newHost():Host {
     proxy_tests:[{id:'google',name:'Google',icon:'G',url:'https://www.google.com/generate_204'},{id:'github',name:'GitHub',icon:'⌘',url:'https://github.com/'}]
   }
 }
-export type Page='hosts'|'edit'|'operations'|'connections'|'mirrors'|'docker'|'local'|'cache'
+export type Page='hosts'|'edit'|'operations'|'connections'|'mirrors'|'docker'
 type Confirmation={title:string,detail:string,action:string,danger:boolean,resolve:(ok:boolean)=>void}
 const key:InjectionKey<ReturnType<typeof createSession>>=Symbol('ProxyGo')
 export const session=()=>inject(key)!

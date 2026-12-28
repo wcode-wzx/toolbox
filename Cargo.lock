@@ -2521,6 +2521,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "plugin-cache"
+version = "0.1.0"
+dependencies = [
+ "dirs 6.0.0",
+ "plugin-api",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tempfile",
+]
+
+[[package]]
 name = "plugin-codex"
 version = "0.16.0"
 dependencies = [
@@ -2554,6 +2566,17 @@ dependencies = [
  "sha2",
  "tauri",
  "tempfile",
+]
+
+[[package]]
+name = "plugin-health"
+version = "0.1.0"
+dependencies = [
+ "dirs 6.0.0",
+ "plugin-api",
+ "serde",
+ "serde_json",
+ "tauri",
 ]
 
 [[package]]
@@ -3796,8 +3819,10 @@ name = "toolbox-desktop"
 version = "0.1.0"
 dependencies = [
  "plugin-api",
+ "plugin-cache",
  "plugin-codex",
  "plugin-frameport",
+ "plugin-health",
  "plugin-proxygo",
  "serde",
  "serde_json",

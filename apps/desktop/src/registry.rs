@@ -157,6 +157,18 @@ fn builtins() -> Vec<Plugin> {
             capabilities: vec!["credentials", "workspace"],
             background: false,
         }),
+        Plugin::builtin(
+            plugin_health::manifest(),
+            plugin_health::install,
+            Arc::new(plugin_health::invoke_handler()),
+            || false,
+        ),
+        Plugin::builtin(
+            plugin_cache::manifest(),
+            plugin_cache::install,
+            Arc::new(plugin_cache::invoke_handler()),
+            || false,
+        ),
     ]
 }
 
@@ -369,6 +381,9 @@ mod tests {
             "frameport_action",
             "codex_action",
             "proxygo_list_hosts",
+            "health_action",
+            "cache_scan",
+            "cache_clean",
         ] {
             assert!(registry.handler(cmd).is_err());
         }
@@ -389,6 +404,37 @@ mod tests {
         assert!(registry.handler("proxygo_list_hosts").is_err());
         let reloaded = Registry::load(registry.path);
         assert!(!reloaded.plugins[0].info.options.enabled);
+    }
+
+    #[test]
+    fn local_tools_are_independent_of_proxygo_and_each_other() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::load(dir.path().join("plugins.json"));
+        let disabled = Options {
+            enabled: false,
+            startup: false,
+        };
+        if plugin_proxygo::manifest().supports_current_platform() {
+            registry.configure("proxygo", disabled).unwrap();
+        }
+        for id in ["health", "cache"] {
+            let plugin = registry.plugin_mut(id).unwrap();
+            assert_eq!(plugin.info.manifest.entry, Some(id));
+            assert!(plugin.info.options.enabled && !plugin.info.options.startup);
+            plugin.info.started = true;
+        }
+        assert!(registry.handler("health_action").is_ok());
+        registry.configure("health", disabled).unwrap();
+        assert!(registry.handler("health_action").is_err());
+        assert!(registry.handler("cache_scan").is_ok());
+        assert!(registry.handler("cache_clean").is_ok());
+        registry.configure("cache", disabled).unwrap();
+        assert!(registry.handler("cache_scan").is_err());
+        assert!(registry.handler("cache_clean").is_err());
+        let mut reloaded = Registry::load(registry.path);
+        for id in ["health", "cache"] {
+            assert!(!reloaded.plugin_mut(id).unwrap().info.options.enabled);
+        }
     }
 
     #[test]
@@ -481,7 +527,17 @@ mod tests {
             feature = "codex"
         ));
         assert_eq!(registry.plugin_mut("codex").is_ok(), available);
-        assert_eq!(registry.plugins[2].info.options.enabled, available);
+        assert_eq!(
+            registry
+                .plugins
+                .iter()
+                .find(|p| p.info.manifest.id == "codex")
+                .unwrap()
+                .info
+                .options
+                .enabled,
+            available
+        );
         assert!(registry.handler("codex_action").is_err());
         let mut manifest = plugin_proxygo::manifest();
         manifest.platforms.clear();

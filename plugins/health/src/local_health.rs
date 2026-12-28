@@ -527,6 +527,8 @@ pub struct Snapshot {
 
 #[derive(Default)]
 struct State {
+    active: bool,
+    generation: u64,
     snapshot: Snapshot,
     schedule: Option<(Settings, Instant)>,
 }
@@ -591,9 +593,17 @@ impl State {
 }
 
 impl Monitor {
+    pub(crate) fn activate(&self) -> Result<(), String> {
+        self.0.lock().map_err(|_| "本机体检状态不可用")?.active = true;
+        Ok(())
+    }
+
     pub(crate) fn reset(&self) {
         if let Ok(mut state) = self.0.lock() {
-            *state = State::default();
+            *state = State {
+                generation: state.generation.wrapping_add(1),
+                ..State::default()
+            };
         }
     }
 
@@ -601,42 +611,49 @@ impl Monitor {
         self.0.lock().is_ok_and(|state| state.snapshot.running)
     }
 
-    // The desktop worker already wakes twice a second, even with a hidden WebView.
+    pub(crate) fn interval(&self) -> u32 {
+        self.0.lock().map_or(0, |state| state.snapshot.minutes)
+    }
+
+    // Scheduled checks continue when the workspace is hidden.
     pub fn tick(&self) {
-        let due = self
-            .0
-            .lock()
-            .ok()
-            .and_then(|mut state| state.due(Instant::now()));
-        if let Some(settings) = due {
-            self.launch(settings);
+        if let Ok(mut state) = self.0.lock() {
+            if let Some(settings) = state.due(Instant::now()) {
+                self.launch(settings, state.generation);
+            }
         }
     }
 
-    fn launch(&self, settings: Settings) {
+    fn launch(&self, settings: Settings, generation: u64) {
         let inner = self.0.clone();
         tauri::async_runtime::spawn(async move {
             let result = tauri::async_runtime::spawn_blocking(move || check(&settings))
                 .await
                 .map_err(|_| "体检任务中断，请重试".to_string());
             if let Ok(mut state) = inner.lock() {
-                state.finish(result);
+                // Discard a late result after shutdown and reactivation.
+                if state.generation == generation {
+                    state.finish(result);
+                }
             }
         });
     }
 }
 
-#[tauri::command(rename = "proxygo_local_health")]
+#[tauri::command(rename = "health_action")]
 pub fn local_health(
     request: Action,
     monitor: tauri::State<'_, Monitor>,
 ) -> Result<Snapshot, String> {
     let mut state = monitor.0.lock().map_err(|_| "本机体检状态不可用")?;
+    if !state.active {
+        return Err("本机体检已停用".into());
+    }
     match request {
         Action::Read => {}
         Action::Run { settings, minutes } => {
             let settings = state.start(settings, minutes, Instant::now())?;
-            monitor.launch(settings);
+            monitor.launch(settings, state.generation);
         }
         Action::Stop => {
             state.schedule = None;
@@ -726,6 +743,38 @@ mod tests {
         let error = api.get("/configs").unwrap_err();
         assert!(error.contains("密钥") && !error.contains("test-only"));
         server.join().unwrap();
+    }
+
+    #[test]
+    fn runtime_vetoes_busy_shutdown_and_forgets_schedules_on_restart() {
+        use crate::HealthRuntime;
+        use plugin_api::{PluginRuntime, PluginStatus};
+        let monitor = Monitor::default();
+        let mut runtime = HealthRuntime {
+            monitor: monitor.clone(),
+            worker: None,
+        };
+        runtime.start().unwrap();
+        runtime.start().unwrap();
+        monitor
+            .0
+            .lock()
+            .unwrap()
+            .start(Settings::default(), 5, Instant::now())
+            .unwrap();
+        assert!(runtime.can_shutdown().is_err());
+        assert!(matches!(runtime.status(), PluginStatus::Busy(_)));
+        monitor.0.lock().unwrap().finish(Ok(Report::default()));
+        assert!(matches!(runtime.status(), PluginStatus::Running(_)));
+        runtime.can_shutdown().unwrap();
+        runtime.shutdown();
+        assert!(runtime.worker.is_none());
+        assert!(!monitor.0.lock().unwrap().active);
+        runtime.start().unwrap();
+        assert_eq!(runtime.status(), PluginStatus::Idle);
+        assert!(monitor.0.lock().unwrap().snapshot.history.is_empty());
+        assert!(monitor.0.lock().unwrap().schedule.is_none());
+        runtime.shutdown();
     }
 
     #[test]

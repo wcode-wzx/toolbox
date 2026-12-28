@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,ref,watch} from 'vue'
-import {Copy,Eye,EyeOff,Globe,Network,Server,Settings2,X} from 'lucide-vue-next'
-import {api,session} from './session'
+import {Copy,Eye,EyeOff,Globe,Network,Server,Settings2,Stethoscope,X} from 'lucide-vue-next'
+import {createApi} from '../../src/api'
+import ToolPage from '../../src/ToolPage.vue'
 interface Site { name:string, ms?:number, status?:number, rule?:string, route?:string, error?:string }
 interface Exit {ip:string,country:string}
 interface Report {
@@ -10,13 +11,16 @@ interface Report {
   system_resolver?:string,system_dns_error?:string,resolver?:string,dns_error?:string,ecs:boolean,sites:Site[]
 }
 interface Snapshot {history:Report[],running:boolean,minutes:number,error?:string}
-const s=session()
+const props=defineProps<{active:boolean}>()
+const api=createApi('health')
+const notice=ref('')
+let dismiss:number
 const snapshot=ref<Snapshot>({history:[],running:false,minutes:0})
 const selected=ref(0), revealed=ref(false),pending=ref(false),dirty=ref(false),minutes=ref(0),error=ref('')
 const current=computed(()=>snapshot.value.history[selected.value])
 const sites=computed<Site[]>(()=>current.value?.sites.length?current.value.sites:['Cloudflare','Google','GitHub','百度'].map(name=>({name})))
 const max=computed(()=>Math.max(1,...sites.value.map(item=>item.ms||0)))
-const visible=computed(()=>s.active && s.page==='local')
+const visible=computed(()=>props.active)
 const wait=computed(()=>snapshot.value.running?'检测中…':'待检测')
 const locked=computed(()=>pending.value||snapshot.value.running)
 const defaults=()=>({controller_port:null as number|null,proxy_port:null as number|null,token:'',check_system:false})
@@ -69,11 +73,11 @@ function notes(r:Report, prev?:Report) {
   return {warnings,changes}
 }
 const advice=computed(()=>current.value?notes(current.value,snapshot.value.history[selected.value+1]):null)
-function copy(){
+async function copy(){
   const r=current.value
   if(!r) return
   // Allowlist fields instead of trying to redact arbitrary node and rule names.
-  const report = ['ProxyGo · 本机体检 · ' + new Date(r.time*1000).toLocaleString('zh-CN'),
+  const report = ['Toolbox · 本机体检 · ' + new Date(r.time*1000).toLocaleString('zh-CN'),
       [mode(r),checked(r),reach(r)].join(' · '),
       '控制器 ' + (r.api_error ? '未连接' : '已连接') + ' · DNS 出口 ' + (r.resolver ? '已采集' : '未采集') +
         ' · 公网出口 ' + (r.exit?.country || '未采集'),
@@ -81,7 +85,21 @@ function copy(){
       ...(r.ecs ? ['检测到 EDNS Client Subnet'] : []),
       ...r.sites.map(s => [s.name,s.error?'请求失败':'HTTP ' + s.status,s.ms == null ? '—' : s.ms + ' ms',
         !s.route ? '未采集' : ['DIRECT','REJECT'].includes(s.route) ? routeName(s.route) : '代理'].join(' · '))];
-  s.copy(report.join('\n'),'已复制报告，已省略 IP、节点名和密钥');
+  const text=report.join('\n')
+  let copied=false
+  try { await navigator.clipboard.writeText(text); copied=true }
+  catch {
+    const input=document.createElement('textarea')
+    input.value=text
+    document.body.append(input)
+    input.select()
+    try { copied=document.execCommand('copy') } catch { copied=false }
+    finally { input.remove() }
+  }
+  if(disposed || !props.active)return
+  notice.value=copied?'已复制报告，已省略 IP、节点名和密钥':'无法写入剪贴板，请检查复制权限'
+  clearTimeout(dismiss)
+  dismiss=window.setTimeout(()=>notice.value='',5000)
 }
 
 let timer:number,version=0,disposed=false
@@ -91,7 +109,7 @@ async function send(action:'read'|'run'|'stop'|'clear') {
   pending.value=action!=='read'
   const request=action==='run'?{action,settings:settings.value,minutes:minutes.value}:{action}
   try {
-    const next=await api<Snapshot>('local_health',{request})
+    const next=await api<Snapshot>('action',{request})
     if(id!==version)return
     if(action!=='read'||next.history[0]?.time!==snapshot.value.history[0]?.time) selected.value=0
     snapshot.value=next
@@ -108,10 +126,10 @@ async function send(action:'read'|'run'|'stop'|'clear') {
   }
 }
 watch(visible,v=>{
-  if(!v){clearTimeout(timer);revealed.value=false;dialog.value?.close()}
+  if(!v){clearTimeout(timer);revealed.value=false;notice.value='';dialog.value?.close()}
   else if(!pending.value)send('read')
 },{immediate:true})
-onBeforeUnmount(()=>{disposed=true;clearTimeout(timer)})
+onBeforeUnmount(()=>{disposed=true;clearTimeout(timer);clearTimeout(dismiss)})
 function save(){
   settings.value={...draft.value,controller_port:Number(draft.value.controller_port)||null,proxy_port:Number(draft.value.proxy_port)||null}
   dirty.value=true
@@ -119,15 +137,16 @@ function save(){
 }
 </script>
 <template>
-  <section>
-    <Teleport v-if="s.page==='local'" to="#pg-actions">
+  <ToolPage title="本机体检" data-id="health">
+    <template #icon><Stethoscope/></template>
+    <template #actions>
       <button class="outline" :disabled="locked||!!snapshot.minutes" @click="draft={...settings};dialog?.showModal()"><Settings2/>检测设置</button>
       <select v-model.number="minutes" :disabled="locked||!!snapshot.minutes" aria-label="监测频率">
         <option :value="0">仅本次</option><option v-for="n in [5,15,30,60]" :key="n" :value="n">每 {{n}} 分钟</option>
       </select>
       <button class="outline" v-if="snapshot.minutes" :disabled="pending" @click="send('stop')">停止监测</button>
       <button class="primary" :disabled="locked" @click="send('run')">{{snapshot.running?'检测中…':minutes&&!snapshot.minutes?'开始监测':current?'立即复测':'开始体检'}}</button>
-    </Teleport>
+    </template>
     <p v-if="error||snapshot.error" class="pg-note error">{{error||snapshot.error}}</p>
     <header><p>{{snapshot.running?'正在检测本机网络…':dirty?'设置已更新，等待检测':current?(selected?'历史记录 · ':'最近检测 · ')+stamp(current):'自动识别本机 Mihomo，无需 SSH 隧道'}}</p>
       <div class="tools"><button :disabled="!current" @click="revealed=!revealed"><EyeOff v-if="revealed"/><Eye v-else/>{{revealed?'隐藏 IP':'显示 IP'}}</button>
@@ -172,5 +191,15 @@ function save(){
         <footer class="actions"><button type="button" @click="draft=defaults()">恢复自动识别</button><button class="primary">本次运行使用</button></footer>
       </form>
     </dialog>
-  </section>
+    <div v-if="notice" class="pg-toast" role="status">{{notice}}<button @click="notice=''" aria-label="关闭提示"><X/></button></div>
+  </ToolPage>
 </template>
+<style scoped>
+.pg-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.pg-cards svg{color:var(--accent);vertical-align:middle;margin-right:8px}
+.pg-cards h3{font-size:19px;margin:8px 0 3px}
+.pg .pg-record{display:grid;text-align:left;grid-template-columns:1.4fr 1fr 1fr .8fr;width:100%;padding:10px;white-space:normal;overflow-wrap:anywhere}
+.pg-record[aria-pressed=true]{background:var(--soft)}
+.pg-toast{left:50%}
+@media(max-width:1140px){.pg-cards .pg-panel{padding:14px}}
+</style>

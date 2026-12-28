@@ -4,10 +4,8 @@
 //! on-disk config location (`<config_dir>/proxygo/config.json`) is kept
 //! unchanged so existing hosts, tunnels and shell records keep working.
 
-mod cache_cleanup;
 mod runtime;
 pub use runtime::{default_startup, install};
-mod local_health;
 mod mirrors;
 mod ports;
 mod relay;
@@ -23,7 +21,7 @@ use std::{
     sync::{Arc, Mutex, RwLock},
     time::{Duration, Instant},
 };
-use tauri::{Emitter, Manager, State};
+use tauri::{Manager, State};
 use tunnel::{Status, Tunnel};
 use uuid::Uuid;
 
@@ -1697,29 +1695,6 @@ fn docker_config(
     })
 }
 
-#[tauri::command(rename = "proxygo_cache_scan")]
-async fn cache_scan() -> Result<cache_cleanup::CacheScan, String> {
-    tauri::async_runtime::spawn_blocking(cache_cleanup::scan)
-        .await
-        .map_err(|error| error.to_string())
-}
-
-#[tauri::command(rename = "proxygo_cache_clean")]
-async fn cache_clean(
-    request: cache_cleanup::CacheCleanRequest,
-    app: tauri::AppHandle,
-) -> Result<cache_cleanup::CacheCleanResult, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<Arc<AppState>>();
-        let _guard = state.operation()?;
-        Ok(cache_cleanup::clean_with_progress(request, |progress| {
-            let _ = app.emit("proxygo:cache-progress", progress);
-        }))
-    })
-    .await
-    .map_err(|error| error.to_string())?
-}
-
 // Reserve a single host without holding a configuration or tunnel lock across SSH.
 struct ShellOperation<'a> {
     state: &'a AppState,
@@ -1916,10 +1891,10 @@ pub fn manifest() -> plugin_api::PluginManifest {
         id: "proxygo",
         name: "ProxyGo",
         version: env!("CARGO_PKG_VERSION"),
-        description: "SSH 反向代理隧道、远程镜像源体检、本机 Clash 体检与缓存清理",
+        description: "SSH 反向代理隧道、远程镜像源体检与 Docker 配置",
         entry: Some("proxygo"),
         platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Windows],
-        capabilities: vec!["ssh", "network", "cache-cleanup", "local-health"],
+        capabilities: vec!["ssh", "network"],
         background: true,
     }
 }
@@ -1934,7 +1909,6 @@ pub fn manifest() -> plugin_api::PluginManifest {
 pub fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
         runtime::overview,
-        local_health::local_health,
         ports::check_remote_port,
         mirrors::mirror_operation,
         list_hosts,
@@ -1951,8 +1925,6 @@ pub fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         test_proxy_target,
         docker_compose_config,
         docker_config,
-        cache_scan,
-        cache_clean,
         apply_shell,
         remove_shell
     ]

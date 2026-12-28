@@ -13,17 +13,19 @@ test.beforeEach(async ({ page }) => {
           commands.push(command)
           switch(command){
             case 'host_list_plugins': return [
-              {id:'proxygo', name:'ProxyGo', description:'SSH 反向代理隧道、远程镜像源体检、本机 Clash 体检与缓存清理', version:'0.2.1',
+              {id:'proxygo', name:'ProxyGo', description:'SSH 反向代理隧道、远程镜像源体检与 Docker 配置', version:'0.2.1',
                 platforms:['macos','windows'], entry:'proxygo', enabled:true, available:true, startup:true, started:false, background:true},
               {id:'frameport', name:'Frameport', description:'索尼 α6700 无线照片同步、选片与导入', version:'0.2.0', platforms:['macos'], entry:'frameport', available:true, enabled:true, started:false, background:true},
-              {id:'codex', name:'Codex 账号管家', description:'多账号切换、工作区快照与恢复', version:'0.16.0', platforms:['macos','linux'], entry:'codex',available:true,enabled:true,started:false,background:false}
+              {id:'codex', name:'Codex 账号管家', description:'多账号切换、工作区快照与恢复', version:'0.16.0', platforms:['macos','linux'], entry:'codex',available:true,enabled:true,started:false,background:false},
+              {id:'health', name:'本机体检', description:'Clash/Mihomo 本机网络、DNS 和分流体检', version:'0.1.0', platforms:['macos','windows','linux'], entry:'health',available:true,enabled:true,started:false,background:true},
+              {id:'cache', name:'缓存清理', description:'扫描和清理本机开发工具缓存', version:'0.1.0', platforms:['macos','windows','linux'], entry:'cache',available:true,enabled:true,started:false,background:false}
             ]
             case 'host_startup_settings': return {autostart:false,tray:true}
             case 'host_set_autostart': return {autostart:args.enabled,tray:true}
             case 'host_configure_plugin':
             case 'host_open_plugin': return
             case 'proxygo_list_hosts': return []
-            case 'proxygo_local_health': return {history:[],minutes:0,running:false}
+            case 'health_action': return {history:[],minutes:0,running:false}
             case 'proxygo_overview': return {hosts:4,connected:2,pending:1,up:2048,down:1024}
             default: throw new Error('Unexpected command '+command)
           }
@@ -59,8 +61,8 @@ test('home, settings, layout and disable',async ({page},testInfo)=>{
 })
 test('draft and menu survive switching, polling follows visibility',async ({page},testInfo)=>{
   await page.getByRole('button',{name:'打开 ProxyGo'}).click()
-  await page.locator('#open-local-health').click()
-  await expect(page.locator('#lh-title')).toBeVisible()
+  await page.getByRole('button',{name:'镜像源管理',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'镜像源管理'})).toBeVisible()
   await page.locator('#new-host').click()
   await page.locator('#name').fill('draft')
   await page.screenshot({path:testInfo.outputPath('workspace.png')})

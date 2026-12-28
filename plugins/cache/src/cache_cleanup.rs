@@ -662,6 +662,14 @@ pub fn clean_with_progress<F>(request: CacheCleanRequest, mut progress: F) -> Ca
 where
     F: FnMut(CacheProgress),
 {
+    clean_targets(request, &mut progress, collect_targets)
+}
+
+fn clean_targets(
+    request: CacheCleanRequest,
+    progress: &mut impl FnMut(CacheProgress),
+    discover: impl FnOnce() -> Vec<InternalTarget>,
+) -> CacheCleanResult {
     let mut seen = HashSet::new();
     let requested = request
         .ids
@@ -677,7 +685,7 @@ where
         target_id: None,
         message: "正在读取缓存状态…".into(),
     });
-    let targets = collect_targets();
+    let targets = discover();
     let mut items = Vec::new();
     for (index, id) in requested.into_iter().enumerate() {
         let current = index + 1;
@@ -762,7 +770,35 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{cache_directory_candidates, parse_bytes};
+    use super::*;
+
+    #[test]
+    fn cleanup_deduplicates_and_only_removes_selected_cache_contents() {
+        let root = tempfile::tempdir().unwrap();
+        let mut targets = Vec::new();
+        for id in ["selected", "other"] {
+            let path = root.path().join(id);
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("data"), b"dummy").unwrap();
+            targets.push(directory_target(id, id, "", "", path));
+        }
+        let mut progress = Vec::new();
+        let result = clean_targets(
+            CacheCleanRequest {
+                ids: vec!["selected".into(), "selected".into(), "missing".into()],
+            },
+            &mut |event| progress.push(event.percent),
+            || targets,
+        );
+        assert_eq!(result.items.len(), 2);
+        assert!(result.items[0].success && !result.items[1].success);
+        assert_eq!(result.total_bytes, 5);
+        assert!(root.path().join("selected").is_dir());
+        assert!(!root.path().join("selected/data").exists());
+        assert!(root.path().join("other/data").exists());
+        assert_eq!(progress.first(), Some(&0));
+        assert_eq!(progress.last(), Some(&100));
+    }
 
     #[test]
     fn parses_human_sizes_and_reclaimable_suffixes() {

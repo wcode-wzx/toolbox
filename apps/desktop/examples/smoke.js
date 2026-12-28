@@ -7,8 +7,8 @@
     }
     throw Error(name + ' 加载超时 ' + document.body.innerText.slice(-380) + ' img=' + document.querySelector('.fp-view img')?.naturalWidth)
   }
-  const expectBlocked = async command => {
-    try { await invoke(command) } catch { return }
+  const expectBlocked = async (command,args) => {
+    try { await invoke(command,args) } catch { return }
     throw Error(command + ' 未被拦截')
   }
   try {
@@ -36,12 +36,27 @@
     if (snapshot.hosts !== 1 || snapshot.connected !== 0 || JSON.stringify(snapshot).includes('example.invalid')) {
       throw Error('小组件摘要错误')
     }
-    const unlisten = await window.__TAURI__.event.listen('proxygo:cache-progress', () => {})
-    await unlisten()
     document.querySelector('nav.rail a').click()
     await wait(() => document.querySelector('.home'), '返回首页')
     await invoke('host_configure_plugin', {id, enabled:false, startup:false})
     await expectBlocked('proxygo_list_hosts')
+    const read = {request:{action:'read'}}
+    await expectBlocked('health_action',read)
+    await expectBlocked('cache_scan')
+    await invoke('host_open_plugin',{id:'health'})
+    if (!Array.isArray((await invoke('health_action',read)).history)) throw Error('体检快照无效')
+    await invoke('host_open_plugin',{id:'cache'})
+    await invoke('host_configure_plugin',{id:'health',enabled:false,startup:false})
+    await expectBlocked('health_action',read)
+    if (!Array.isArray((await invoke('cache_scan')).targets)) throw Error('缓存扫描结果无效')
+    try {
+      await invoke('cache_clean',{request:{ids:[]}})
+      throw Error('未拦截空清理请求')
+    } catch (e) {
+      if (!String(e).includes('请先选择缓存项目')) throw e
+    }
+    await invoke('host_configure_plugin',{id:'cache',enabled:false,startup:false})
+    await expectBlocked('cache_scan')
     await invoke('host_configure_plugin', {id, enabled:true, startup:false})
     await invoke('host_open_plugin', {id})
     const restored = await invoke('proxygo_list_hosts')

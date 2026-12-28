@@ -16,8 +16,6 @@ test.beforeEach(async({page})=>{
     const data={repo:'ubuntu',issues:[],layers:[['配置','默认']],scope:'系统',current:candidates[0].url,history:[],candidates}
     const report={info:{system:'Ubuntu',arch:'amd64',suite:'jammy'},apt:data,pip:{...data,repo:'pypi'}}
     const plan={token:'test-preview',changes:['修改测试配置文件'],url:candidates[1].url}
-    const history=[{time:1700100100,exit:{ip:'198.51.100.42',country:'US'},resolver:'203.0.113.10',mode:'rule',selection:'private-node',
-      hijack:['udp'],tun:true,port:7890,sites:[{name:'GitHub',route:'test-route',status:200,ms:152}]}]
     Object.defineProperty(navigator,'clipboard',{value:{writeText:(text:string)=>Object.assign(window,{copied:text})}})
     Object.assign(window,{calls,hosts,__TAURI__:{
       event:{listen:async()=>()=>{}},
@@ -40,9 +38,6 @@ test.beforeEach(async({page})=>{
           case 'proxygo_detect_proxies':return []
           case 'proxygo_scan_ssh_config':return {path:args.path,hosts:hosts.map((entry,i)=>({...entry.host,alias:entry.host.name,hostname:entry.host.host,importable:i!==3,existing_id:i===2?'host-2':null}))}
           case 'proxygo_import_ssh_hosts':return {imported:args.items.length,skipped:0}
-          case 'proxygo_local_health':return {minutes:0,history,running:false}
-          case 'proxygo_cache_scan':return {targets:[{id:'a',name:'构建缓存',available:true,cleanable:true,size_bytes:2000},{id:'b',name:'不可清理',available:true,cleanable:false,size_bytes:500}]}
-          case 'proxygo_cache_clean':return {items:[{name:'构建缓存',success:false,detail:'模拟失败'}],total_bytes:0}
           case 'proxygo_mirror_operation':
             switch(args.request.action){
               case 'scan':return (window as any).pending?{...report,apt:{...data,pending:true,managed:true,recovery:{kind:'pending'}}}:report
@@ -60,6 +55,7 @@ test.beforeEach(async({page})=>{
   await page.goto('/')
   await page.getByRole('link',{name:'ProxyGo'}).click()
   await expect(page.locator('.host-item')).toHaveCount(4)
+  await expect(page.locator('.plugin-nav')).not.toContainText(/本机体检|缓存清理/)
 })
 const click=(page:Page,name:string)=>page.getByRole('button',{name,exact:true}).click()
 const argsFor=(page:Page,name:string)=>page.evaluate(name=>(window as any).calls.filter((v:any)=>v.cmd==='proxygo_'+name).map((v:any)=>v.args),name)
@@ -142,31 +138,6 @@ test('new host template runs preflight only and honors checked changes',async({p
   await click(page,'应用勾选项')
   await expect(page.getByText(/模拟写入完成/)).toBeVisible()
   expect(await writes(page)).toMatchObject([{id:host.id,request:{tool:'apt',token:'test-preview'}}])
-})
-test('local health masks private information and cleanup confirms eligible items',async({page},info)=>{
-  await page.emulateMedia({colorScheme:'dark'})
-  await page.setViewportSize({width:1024,height:640})
-  await click(page,'本机体检')
-  await expect(page.getByText('198.51.•••.•••')).toBeVisible()
-  await fits(page)
-  await expect(page.locator('.plugin-nav [aria-current]')).toHaveText('本机体检')
-  await page.screenshot({path:info.outputPath('health-dark.png'),animations:'disabled'})
-  await click(page,'显示 IP')
-  await expect(page.getByText('198.51.100.42')).toBeVisible()
-  await click(page,'复制脱敏报告')
-  const report=await page.evaluate(()=>(window as any).copied)
-  expect(report).toContain('HTTP 200')
-  expect(report).not.toMatch(/private-node|test-route|198\.51|203\.0/)
-  await click(page,'缓存清理')
-  await expect(page.getByRole('checkbox',{name:/不可清理/})).toBeDisabled()
-  await page.getByRole('checkbox',{name:/构建缓存/}).check()
-  await page.getByRole('button',{name:/清理所选/}).click()
-  expect(await argsFor(page,'cache_clean')).toEqual([])
-  await click(page,'确认清理')
-  await expect(page.getByText(/模拟失败/)).toBeVisible()
-  expect(await argsFor(page,'cache_clean')).toEqual([{request:{ids:['a']}}])
-  await click(page,'本机体检')
-  await expect(page.getByText('198.51.•••.•••')).toBeVisible()
 })
 test('pending mirror actions can only preview recovery',async({page})=>{
   await page.evaluate(()=>{(window as any).pending=true})

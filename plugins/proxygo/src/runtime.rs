@@ -1,5 +1,5 @@
-//! ProxyGo owns SSH and health workers. No window or tray code lives here.
-use crate::{config_path, local_health::Monitor, AppState, Status};
+//! ProxyGo owns SSH tunnel workers. No window or tray code lives here.
+use crate::{config_path, AppState, Status};
 use plugin_api::{PluginRuntime, PluginStatus};
 use serde::Serialize;
 use std::{
@@ -11,7 +11,6 @@ use tauri::Manager;
 
 struct ProxyGo {
     state: Arc<AppState>,
-    health: Monitor,
     worker: Option<(mpsc::Sender<()>, JoinHandle<()>)>,
 }
 
@@ -26,12 +25,9 @@ pub fn default_startup() -> bool {
 
 pub fn install(app: &tauri::AppHandle) -> Box<dyn PluginRuntime> {
     let state = Arc::new(AppState::new(config_path()));
-    let health = Monitor::default();
     app.manage(state.clone());
-    app.manage(health.clone());
     Box::new(ProxyGo {
         state,
-        health,
         worker: None,
     })
 }
@@ -55,7 +51,6 @@ impl PluginRuntime for ProxyGo {
         let mut active = self.state.active.write().map_err(|_| "插件状态不可用")?;
         self.state.restore_tunnels()?;
         let state = self.state.clone();
-        let health = self.health.clone();
         let (stop, rx) = mpsc::channel();
         let worker = thread::Builder::new()
             .name("proxygo-monitor".into())
@@ -63,7 +58,6 @@ impl PluginRuntime for ProxyGo {
                 while let Err(mpsc::RecvTimeoutError::Timeout) =
                     rx.recv_timeout(Duration::from_millis(500))
                 {
-                    health.tick();
                     state.monitor_tunnels();
                 }
             })
@@ -77,7 +71,7 @@ impl PluginRuntime for ProxyGo {
     }
 
     fn can_shutdown(&self) -> Result<(), String> {
-        if self.state.active.try_write().is_err() || self.health.running() {
+        if self.state.active.try_write().is_err() {
             return Err("ProxyGo 正在执行任务，请等本次操作完成后再试".into());
         }
         Ok(())
@@ -91,16 +85,12 @@ impl PluginRuntime for ProxyGo {
             let _ = stop.send(());
             let _ = worker.join();
         }
-        self.health.reset();
         self.state.stop_all_tunnels();
     }
 
     fn status(&self) -> PluginStatus {
         if self.state.active.try_write().is_err() {
             return PluginStatus::Busy("正在执行操作".into());
-        }
-        if self.health.running() {
-            return PluginStatus::Busy("正在体检".into());
         }
         let Ok(tunnels) = self.state.tunnels.lock() else {
             return PluginStatus::Error("隧道状态不可用".into());
@@ -164,7 +154,6 @@ mod tests {
         ));
         let mut plugin = ProxyGo {
             state: state.clone(),
-            health: Monitor::default(),
             worker: None,
         };
         assert!(state.operation().is_err());
