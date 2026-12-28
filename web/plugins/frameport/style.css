@@ -1,13 +1,5 @@
 .fp{display:flex;height:100%;font-size:14px}
 .fp button{white-space:nowrap}
-.fp-nav{width:196px;padding:26px 14px 16px;flex:none;display:flex;flex-direction:column;gap:5px;background:var(--surface);border-right:1px solid var(--border)}
-.fp-brand{display:flex;align-items:center;gap:10px;margin:0 7px 26px}
-.fp-brand .app-icon{width:34px;height:34px;border-radius:10px}
-.fp-brand svg{width:20px;height:20px}
-.fp-nav>button{justify-content:flex-start;gap:11px;padding:10px 13px;color:var(--muted)}
-.fp-nav>button[aria-current]{background:var(--soft);color:var(--accent);font-weight:600}
-.fp-nav>button:nth-of-type(4){margin-top:20px}
-.fp-nav small{margin-left:auto}
 .fp-device{display:flex;flex-direction:column;gap:12px;margin-top:auto;padding:16px 6px 7px;border-top:1px solid var(--border);font-size:13px}
 .fp-device .badge{font-weight:600;font-size:13px}
 .fp-device p{font-size:12px}
@@ -95,7 +87,6 @@
 .fp-preview footer [aria-pressed=true]{color:#8aacff}
 .fp-stars [aria-pressed=true] svg{color:#ffc445;fill:currentColor}
 @media(max-width:1140px){
-  .fp-nav{width:175px;padding-inline:10px}
   .fp-gallery{padding:24px 20px 0}.fp-tray{margin-inline:-20px;padding-inline:16px}
   .fp-filters{gap:8px}.fp-filters .segmented button{padding:5px 8px}
   .fp-density input{width:56px}

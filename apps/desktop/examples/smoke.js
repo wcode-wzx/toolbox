@@ -76,6 +76,40 @@
       await invoke('host_configure_plugin',{id:'frameport',enabled:false,startup:false})
       await expectBlocked('frameport_action')
     }
+    const codex = document.querySelector('nav.rail a[aria-label="Codex 账号管家"]')
+    if (codex) {
+      const cx = (op,data={}) => invoke('codex_action',{op,data})
+      const clickText = async name => (await wait(() => Array.from(document.querySelectorAll('.cx button:not(:disabled)')).find(b=>b.textContent.trim().startsWith(name)),name)).click()
+      codex.click()
+      await clickText('体验示例')
+      await wait(() => document.querySelectorAll('.cx-account').length===4, '示例账号')
+      const overview=await cx('overview')
+      if (!overview.demo || overview.projects!==2 || JSON.stringify(overview).includes('@')) throw Error('账号摘要未隔离')
+      await clickText('工作区管理')
+      await clickText('快照与恢复')
+      const input=document.querySelector('.cx [aria-label="快照名称"]')
+      input.value='隔离快照'
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+      await clickText('保存快照')
+      await wait(() => document.querySelector('.cx-source')?.options.length===2,'保存快照')
+      const source=document.querySelector('.cx-source')
+      source.selectedIndex=1
+      source.dispatchEvent(new Event('change',{bubbles:true}))
+      const path=await wait(()=>document.querySelector('.cx-path input:not(:disabled)'), '可新增的路径')
+      path.click()
+      await clickText('备份并恢复')
+      await wait(()=>document.querySelector('.cx-page')?.innerText.includes('撤销本次恢复'),'备份记录')
+      if ((await cx('overview')).projects!==3) throw Error('目录恢复失败')
+      await clickText('撤销本次恢复')
+      await wait(()=>document.querySelector('.cx-page')?.innerText.includes('已撤销本次新增'),'核对撤销')
+      if ((await cx('overview')).projects!==2) throw Error('撤销未恢复原目录')
+      document.querySelector('nav.rail a').click()
+      await wait(()=>document.querySelector('.home'),'回首页')
+      await invoke('host_configure_plugin',{id:'codex',enabled:false,startup:false})
+      try {await cx('scan'); throw Error('账号命令未拦截')} catch(e) {
+        if(!String(e).includes('已停用')) throw e
+      }
+    }
     await invoke('smoke_pass')
   } catch(error) {
     await invoke('smoke_fail', {error:String(error)})

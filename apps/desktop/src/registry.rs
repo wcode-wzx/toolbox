@@ -1,5 +1,5 @@
 //! Only built-ins have a factory and IPC handler. Catalog entries alone grant no access.
-use plugin_api::{Platform, PluginManifest, PluginRuntime, PluginStatus};
+use plugin_api::{PluginManifest, PluginRuntime, PluginStatus};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -135,17 +135,25 @@ fn builtins() -> Vec<Plugin> {
             version: "0.2.0",
             description: "索尼 α6700 无线照片同步、选片与导入",
             entry: Some("frameport"),
-            platforms: vec![Platform::Macos],
+            platforms: vec![plugin_api::Platform::Macos],
             capabilities: vec!["camera", "credentials", "background-sync"],
             background: true,
         }),
+        #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "codex"))]
+        Plugin::builtin(
+            plugin_codex::manifest(),
+            plugin_codex::install,
+            Arc::new(plugin_codex::invoke_handler()),
+            || false,
+        ),
+        #[cfg(not(all(any(target_os = "macos", target_os = "linux"), feature = "codex")))]
         Plugin::catalog(PluginManifest {
             id: "codex",
             name: "Codex 账号管家",
             version: "0.16.0",
             description: "多账号切换、工作区快照与恢复",
-            entry: None,
-            platforms: vec![Platform::Macos, Platform::Linux],
+            entry: Some("codex"),
+            platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Linux],
             capabilities: vec!["credentials", "workspace"],
             background: false,
         }),
@@ -359,7 +367,7 @@ mod tests {
             "list_hosts",
             "unknown_test",
             "frameport_action",
-            "codex_scan",
+            "codex_action",
             "proxygo_list_hosts",
         ] {
             assert!(registry.handler(cmd).is_err());
@@ -468,8 +476,13 @@ mod tests {
         let path = dir.path().join("plugins.json");
         fs::write(&path, r#"{"codex":{"enabled":true,"startup":true}}"#).unwrap();
         let mut registry = Registry::load(path);
-        assert!(registry.plugin_mut("codex").is_err());
-        assert!(!registry.plugins[2].info.options.enabled);
+        let available = cfg!(all(
+            any(target_os = "macos", target_os = "linux"),
+            feature = "codex"
+        ));
+        assert_eq!(registry.plugin_mut("codex").is_ok(), available);
+        assert_eq!(registry.plugins[2].info.options.enabled, available);
+        assert!(registry.handler("codex_action").is_err());
         let mut manifest = plugin_proxygo::manifest();
         manifest.platforms.clear();
         let p = Plugin::builtin(

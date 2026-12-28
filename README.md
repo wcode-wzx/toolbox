@@ -4,7 +4,7 @@ Toolbox 是基于 Tauri 2、Rust Workspace 和 Vue 3 的桌面工具箱。首页
 
 ## 本地运行
 
-macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。默认启用 Frameport，还需要 Go 1.27.1+ 和 macOS 13+。仅构建宿主和 ProxyGo 时可使用 `cargo run --locked -p toolbox-desktop --no-default-features`。本机用 `env.sh` 选择 26.5 SDK。
+macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。默认包含账号管家和 Frameport，还需要 Go 1.27.1+ 和 macOS 13+。仅构建宿主和 ProxyGo 时可使用 `cargo run --locked -p toolbox-desktop --no-default-features`。本机用 `env.sh` 选择 26.5 SDK。
 
 ```sh
 . ./env.sh
@@ -17,7 +17,7 @@ cargo run --locked -p toolbox-desktop
 ## 使用
 
 - 在「管理插件」中调整顺序、固定到侧栏、启用或停用插件，并选择是否随 Toolbox 启动。取消固定后仍能通过首页卡片打开插件。
-- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量和 Frameport 的相机状态。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
+- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量、Frameport 的相机状态和 Codex 账号概览。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
 - 左下角设置控制浅色、深色、跟随系统和 Toolbox 登录启动。登录启动、插件随宿主启动、每台 SSH 主机的自动连接分别管理。
 - 首次使用时，没有显式启动偏好的 ProxyGo 会根据原有自动连接配置判断是否随宿主启动。未启动的插件在首次打开时启动。手动停用会结束隧道、停止监控、卸载页面，并保留已保存的配置。
 - 切换菜单保留已打开页面和草稿。隐藏工作区暂停页面轮询，Rust 后台任务继续执行。托盘可用时关闭窗口隐藏应用，通过托盘退出。正在写入远程配置、清理缓存或执行本机体检时，请等该操作完成再停用或退出。
@@ -31,6 +31,19 @@ cargo run --locked -p toolbox-desktop
 - 切换插件、关闭窗口到托盘期间，Rust 继续接收照片和执行传输。暂停、取消在文件边界生效，已归档文件保留。队列在内存中，未完成时会阻止正常停用和退出。掉线后需重新发起中断的下载，「待核对」基于断线前已读取的列表和本地文件比对。
 - 真实图库沿用 `~/Pictures/Frameport/YYYY-MM-DD/`，缩略图和原片缓存沿用 `~/Library/Caches/app.frameport.desktop/photos-v1/`，上限 10 GiB。连接页可手动读取旧版钥匙串记录，忘记相机会一并移除独立版保存的凭据。自动连接默认关闭，开启后在首次打开工作区时连接，页面可见时自动重试。
 - 独立版与 Toolbox 的 WebView 存储分开。先退出独立版，再到「偏好设置 → 导入标记」读取旧版 WebKit 的喜欢、废片和星级，只添加缺少的记录。旧版偏好开关不自动导入。请避免两款应用同时操作同一台相机。
+
+## Codex 账号管家
+
+账号管家沿用独立版 0.16.0 的本机数据目录，macOS 为 `~/Library/Application Support/Codex Workspace Restore/`，Linux 为 `$XDG_DATA_HOME/Codex Workspace Restore/`（默认 `~/.local/share` 下）。不需要复制登录库。状态目录读取 `CODEX_HOME`（默认 `~/.codex`）和 `CODEX_SQLITE_HOME`（默认与前者相同）。请避免两个版本同时管理同一工作区。
+
+- **账号管理**。打开后先展示本机缓存，再通过本机 Codex CLI 查询当前会话和额度。缺失或已过重置时间的窗口不显示百分比。支持脱敏搜索、备注、分组、标签、置顶、到期筛选和取消隐藏。显示邮箱仅对当前页面生效，失焦后自动隐藏。
+- **登录与切换**。添加账号会在临时目录中打开默认浏览器授权，成功后保存至本机登录库。切换前核对本机副本、客户端、进程列表及登录身份。请先保存任务，暂停其他设备写入。确认退出托管客户端可能关闭整个 ChatGPT。切换会改写共享登录并在必要时备份和同步桌面标记，客户端启动失败时保留成功切换的登录。
+- **原始账号**。列表只读脱敏索引。查看保存字段需单独确认，15 秒后或失焦时隐藏，编辑器闲置 120 秒后清空并关闭。原始资料与登录副本分开保存，文件受本机权限保护，未额外加密。链接只作文本保存，资料不参与自动登录和导出。
+- **工作区管理**。可载入、登记或移除路径组合。先在来源工作区保存快照，在目标工作区退出客户端、刷新、勾选可新增目录后执行「备份并恢复」。仅恢复目录入口，项目文件和聊天保持原样。操作历史支持撤销和未完成操作回滚。状态诊断显示进程、文件差异和备份位置，可按已核实的当前登录修复两份账号标记。
+- **偏好设置**。按工作区选择客户端、退出提示和切换后自动启动。刷新时自动保存当前登录默认关闭，可在设置中启用，或在账号详情手动保存。清除账号数据会删除对应目录记录且不生成备份，无法撤销。导出通过系统文件选择器写入私密 JSON，不把登录令牌交给 WebView 或剪贴板。
+- **隔离示例**。侧栏「体验示例」使用临时 JSON 和 SQLite，可练习保存快照、恢复和撤销。示例中禁用真实账号和进程操作。首页小组件只读取已加载的汇总，不启动 CLI 或读取凭据。
+
+本机凭据操作沿用文件认证模式。浏览器登录需要联网。Linux 的系统确认和路径选择使用 `/usr/bin/zenity`，浏览器使用 `/usr/bin/xdg-open`。仅启用账号管家和 ProxyGo 时可运行 `cargo run --locked -p toolbox-desktop --no-default-features --features codex`。
 
 ## macOS 打包
 
@@ -46,6 +59,8 @@ cargo run --locked -p toolbox-desktop
 | `plugins/proxygo` | SSH、镜像源、体检、缓存清理、后台监控和小组件摘要 |
 | `plugins/frameport` | Go 相机桥、钥匙串、图库和缓存、后台同步与传输队列 |
 | `web/plugins/frameport` | Vue 工作区、图库、预览、选片与相机状态小组件 |
+| `plugins/codex` | CLI 会话、私有登录库、本机进程、双文件状态、备份和恢复 |
+| `web/plugins/codex` | 账号卡片、资料编辑、工作区、偏好设置与只读汇总 |
 | `web/src` | Vue、TypeScript、Pinia、Vue Router、主题和宿主界面 |
 | `web/plugins/proxygo` | 插件入口、工作区、业务页面及小组件 |
 
@@ -75,9 +90,9 @@ npm run build --prefix web
 cargo run --locked -p toolbox-desktop --example smoke --features custom-protocol
 ```
 
-Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测试默认跳过。已安装 Chromium 时可设置 `TOOLBOX_CHROMIUM` 指向可执行文件，跳过 Playwright 的浏览器下载。macOS 原生 smoke 使用临时 HOME 和隐私 WebView，短暂打开测试窗口，检查托盘关窗与恢复、命令路由、临时主机保存和删除、插件停用与重启，并使用演示相机检查高清预览、后台传输和临时图库。测试不连接真实 SSH 服务器、相机或钥匙串。
+Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测试与三项依赖本机环境的 Codex 测试默认跳过。已安装 Chromium 时可设置 `TOOLBOX_CHROMIUM` 指向可执行文件，跳过 Playwright 的浏览器下载。macOS 原生 smoke 使用临时 HOME 和隐私 WebView，短暂打开测试窗口，检查托盘关窗与恢复、命令路由、临时主机保存和删除、插件停用与重启，并使用演示相机检查高清预览、后台传输和临时图库。账号管家测试会移除继承的工作区路径变量，在示例中验证保存快照、按选择恢复及撤销。测试不连接真实 SSH 服务器、相机、钥匙串或真实 Codex 会话。
 
 ## 迁移边界
 
 - ProxyGo 已接入。后续可在工作区内部按业务模块继续将原有控制器改写为 Vue 组件。
-- Frameport 已作为 macOS 内置插件接入。Codex 账号管家仅显示待迁入卡片。Codex 接入前需抽取核心逻辑，保留写锁、备份和恢复流程，并设计敏感命令的调用隔离。
+- Frameport 已作为 macOS 内置插件接入。Codex 账号管家已接入 macOS 和 Linux 构建，保留独立版的存储格式、写锁及校验流程。独立版命令行入口不随 Toolbox 分发。

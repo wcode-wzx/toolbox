@@ -10,6 +10,10 @@ fn main() {
     // Set HOME before starting any threads. Both dirs and the plugin read this
     // path on macOS. Never restore auto-connect profiles from the actual home.
     std::env::set_var("HOME", root.path());
+    // The host may inherit overrides even when HOME is isolated.
+    std::env::remove_var("CODEX_HOME");
+    std::env::remove_var("CODEX_SQLITE_HOME");
+    std::env::remove_var("XDG_DATA_HOME");
     let home = root.path().to_owned();
     let mut context = tauri::generate_context!();
     context.config_mut().identifier = "app.toolbox.desktop.smoke".into();

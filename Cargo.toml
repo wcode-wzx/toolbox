@@ -4,6 +4,7 @@ members = [
     "crates/plugin-api",
     "plugins/proxygo",
     "plugins/frameport",
+    "plugins/codex",
     "apps/desktop",
 ]
 

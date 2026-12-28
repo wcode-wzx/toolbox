@@ -20,9 +20,9 @@ const menu=[
 
 <template>
   <div class="fp" data-id="frameport">
-    <aside class="fp-nav">
-      <div class="fp-brand"><div class="app-icon"><Camera/></div><h3>Frameport</h3></div>
-      <button v-for="m in menu" :key="m.id" :aria-current="c.page===m.id?'page':undefined"
+    <aside class="plugin-nav fp-nav">
+      <div class="plugin-brand"><div class="app-icon"><Camera/></div><h3>Frameport</h3></div>
+      <button v-for="m in menu" :class="{separated:m.id==='connect'}" :key="m.id" :aria-current="c.page===m.id?'page':undefined"
         :disabled="!!c.busy || c.transferring && (m.id==='card' || m.id==='local' && c.status?.browsing)"
         @click="c.go(m.id)">
         <component :is="m.icon"/>{{m.name}}
