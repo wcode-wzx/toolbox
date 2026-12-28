@@ -14,6 +14,7 @@ const router = createRouter({
   routes: [
     { path:'/', name:'home', component: () => import('./Home.vue') },
     { path:'/store', name:'store', component: () => import('./Store.vue') },
+    { path:'/updates', name:'updates', component: () => import('./Updates.vue') },
     { path:'/activity', name:'activity', component: () => import('./ActivityCenter.vue') },
     { path:'/plugin/:id', name:'plugin', component: () => import('./WorkspaceHost.vue') },
     { path:'/:other(.*)', redirect:'/' },

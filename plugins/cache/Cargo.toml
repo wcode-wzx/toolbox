@@ -11,5 +11,5 @@ plugin-api = { path = "../../crates/plugin-api" }
 dirs = "6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tauri = "2"
+native-runtime = { path = "../../crates/native-runtime" }
 tempfile = "3"

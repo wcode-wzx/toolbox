@@ -49,7 +49,7 @@ fn gh() -> Command {
         .env("GH_NO_UPDATE_NOTIFIER", "1");
     cmd
 }
-fn curl(limit: usize, seconds: u64) -> Command {
+pub(crate) fn curl(limit: usize, seconds: u64) -> Command {
     let mut cmd = Command::new(if cfg!(target_os = "macos") {
         "/usr/bin/curl"
     } else {
@@ -141,7 +141,12 @@ fn fetch_asset(repo: &str, tag: &str, asset: &Asset, private: bool) -> Result<Ve
     }
 }
 
-fn download(mut cmd: Command, limit: usize, seconds: u64, fail: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn download(
+    mut cmd: Command,
+    limit: usize,
+    seconds: u64,
+    fail: &str,
+) -> Result<Vec<u8>, String> {
     let file = tempfile::tempfile().map_err(|_| "无法创建索引临时文件")?;
     let sink = file.try_clone().map_err(|_| "无法写入索引")?;
     #[cfg(windows)]
@@ -292,7 +297,7 @@ pub(crate) fn library(app: &AppHandle) -> Result<Library, String> {
 }
 
 // Serialize state changes without holding the built-in registry lock while downloading.
-static PACKAGE_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+pub(crate) static PACKAGE_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Operation {

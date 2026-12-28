@@ -15,6 +15,12 @@
 
 [网络体检小组件](../../web/plugins/health/Overview.vue)通过 `health_overview` 读取汇总。不要向摘要添加 IP、节点名称、分流详情或控制器设置。
 
+## 原生进程与更新
+
+`plugin-health` 通过 [native-runtime](../../crates/native-runtime/src/lib.rs) 使用标准输入输出传输协议 v1 消息，日志不得写到标准输出。进程版本来自本包的 Cargo.toml。涉及协议、命令权限或页面的修改要同步检查宿主适配器和最低宿主版本。切换版本前请停止定时监测，等待当前一轮结束。会话内的体检历史会随进程退出而清空。
+
+在 macOS 上运行 `scripts/test-updates.sh` 验证签名、进程替换和失败恢复。打包规则见[发布指南](../../updates/README.md)。
+
 ## 验证
 
 按[测试准备](../../docs/plugins.md#测试准备)配置环境，在仓库根目录运行。

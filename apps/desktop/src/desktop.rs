@@ -79,7 +79,7 @@ fn publish(handle: AppHandle, (rows, mut previous): TrayRows, rx: std::sync::mps
         };
         let Ok(registry) = shared.lock() else { break };
         if registry.is_exiting() {
-            break;
+            continue;
         }
         let statuses = registry.statuses();
         let labels = registry.tray_labels(&statuses);
@@ -98,6 +98,7 @@ fn publish(handle: AppHandle, (rows, mut previous): TrayRows, rx: std::sync::mps
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let (signal, rx) = plugin_api::StatusSignal::channel();
     app.manage(signal);
+    crate::updates::setup(app)?;
     let mut registry = Registry::load(app.path().app_config_dir()?.join("plugins.json"));
     let ready = registry.startup(app.handle());
     app.manage(Mutex::new(registry));

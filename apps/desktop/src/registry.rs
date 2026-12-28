@@ -1,4 +1,5 @@
-//! Only built-ins have a factory and IPC handler. Catalog entries alone grant no access.
+//! Only compiled adapters have handlers. Catalog entries alone grant no access.
+use crate::native;
 use plugin_api::{PluginManifest, PluginRuntime, PluginStatus};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -106,7 +107,9 @@ impl Plugin {
     }
 
     fn tray_label(&self, status: Option<&PluginStatus>) -> String {
-        let state = if !self.info.options.enabled {
+        let state = if !self.info.available {
+            "未安装".into()
+        } else if !self.info.options.enabled {
             "已停用".to_string()
         } else if self.info.error.is_some() {
             "启动失败".into()
@@ -169,15 +172,22 @@ fn builtins() -> Vec<Plugin> {
             background: false,
         }),
         Plugin::builtin(
-            plugin_health::manifest(),
-            plugin_health::install,
-            Arc::new(plugin_health::invoke_handler()),
+            native::manifest("health"),
+            native::health,
+            Arc::new(tauri::generate_handler![
+                native::health_action,
+                native::health_overview
+            ]),
             || false,
         ),
         Plugin::builtin(
-            plugin_cache::manifest(),
-            plugin_cache::install,
-            Arc::new(plugin_cache::invoke_handler()),
+            native::manifest("cache"),
+            native::cache,
+            Arc::new(tauri::generate_handler![
+                native::cache_scan,
+                native::cache_cancel,
+                native::cache_clean
+            ]),
             || false,
         ),
     ]
@@ -190,13 +200,14 @@ pub struct Registry {
     saved: BTreeMap<String, Options>,
     load_error: Option<String>,
     shutting_down: bool,
+    installing_host: bool,
 }
 
 pub type Shared = Mutex<Registry>;
 
 impl Registry {
     pub fn is_exiting(&self) -> bool {
-        self.shutting_down
+        self.shutting_down || self.installing_host
     }
     pub fn load(path: PathBuf) -> Self {
         let mut registry = Self {
@@ -234,7 +245,15 @@ impl Registry {
     pub fn startup(&mut self, app: &AppHandle) -> bool {
         let mut ok = self.load_error.is_none();
         for plugin in &mut self.plugins {
-            if !plugin.info.options.enabled {
+            if native::IDS.contains(&plugin.info.manifest.id)
+                && app
+                    .state::<native::Hub>()
+                    .slot(plugin.info.manifest.id)
+                    .removed()
+            {
+                plugin.info.available = false;
+            }
+            if !plugin.info.available || !plugin.info.options.enabled {
                 continue;
             }
             if !self.saved.contains_key(plugin.info.manifest.id) {
@@ -257,17 +276,47 @@ impl Registry {
     pub fn tray_labels(&self, statuses: &BTreeMap<&str, PluginStatus>) -> Vec<String> {
         self.plugins
             .iter()
-            .filter(|p| p.info.available && p.info.manifest.background)
+            .filter(|p| {
+                (p.info.available || crate::native::IDS.contains(&p.info.manifest.id))
+                    && p.info.manifest.background
+            })
             .map(|p| p.tray_label(statuses.get(p.info.manifest.id)))
             .collect()
     }
 
-    pub fn can_exit(&mut self) -> Result<(), String> {
+    pub fn native_presence(&mut self, id: &str, installed: bool) {
+        if let Some(p) = self.plugins.iter_mut().find(|p| p.info.manifest.id == id) {
+            if !installed {
+                p.stop();
+            }
+            p.info.available = installed;
+        }
+    }
+    pub fn check_idle(&self) -> Result<(), String> {
         for p in &self.plugins {
             if let Some(runtime) = &p.runtime {
                 runtime.can_shutdown()?;
             }
         }
+        Ok(())
+    }
+    pub fn begin_install(&mut self) -> Result<(), String> {
+        if self.is_exiting() {
+            return Err("正在退出或更新".into());
+        }
+        self.check_idle()?;
+        self.installing_host = true;
+        Ok(())
+    }
+    pub fn finish_install(&mut self, restart: bool) {
+        self.installing_host = false;
+        self.shutting_down = restart;
+    }
+    pub fn can_exit(&mut self) -> Result<(), String> {
+        if self.installing_host {
+            return Err("正在替换主程序，请稍候".into());
+        }
+        self.check_idle()?;
         self.shutting_down = true;
         Ok(())
     }
@@ -280,7 +329,7 @@ impl Registry {
     }
 
     fn plugin_mut(&mut self, id: &str) -> Result<&mut Plugin, String> {
-        if self.shutting_down {
+        if self.is_exiting() {
             return Err("Toolbox 正在退出".into());
         }
         self.plugins
@@ -360,6 +409,20 @@ pub fn host_list_plugins(
             })
         })
         .collect();
+    let hub = app.state::<native::Hub>();
+    for row in &mut plugins {
+        for id in native::IDS {
+            if row["id"] == id {
+                let slot = hub.slot(id);
+                row["version"] = slot.version().into();
+                row["native"] = true.into();
+                if slot.removed() {
+                    row["available"] = false.into();
+                }
+            }
+        }
+    }
+    plugins.retain(|row| row["native"] != true || row["available"] == true);
     // A damaged external install record must never prevent opening built-ins.
     if let Ok(library) = crate::marketplace::library(&app) {
         for record in library.installed() {
@@ -385,18 +448,19 @@ pub fn host_runtime_status(
 }
 
 #[tauri::command]
-pub fn host_open_plugin(
-    app: AppHandle,
-    registry: State<'_, Shared>,
-    id: String,
-) -> Result<(), String> {
-    let result = registry
-        .lock()
-        .map_err(|_| "插件状态不可用")?
-        .plugin_mut(&id)?
-        .start(&app);
-    app.state::<plugin_api::StatusSignal>().notify();
-    result
+pub async fn host_open_plugin(app: AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = app
+            .state::<Shared>()
+            .lock()
+            .map_err(|_| "插件状态不可用")?
+            .plugin_mut(&id)?
+            .start(&app);
+        app.state::<plugin_api::StatusSignal>().notify();
+        result
+    })
+    .await
+    .map_err(|_| "启动插件失败")?
 }
 
 #[tauri::command]
@@ -456,7 +520,7 @@ mod tests {
             assert_eq!(entry.capabilities, local.capabilities);
             assert_eq!(entry.background, local.background);
         }
-        let mut cache = plugin_cache::manifest();
+        let mut cache = native::manifest("cache");
         assert!(plugin_api::permissions::allows(&cache, "cache_clean"));
         cache.capabilities.retain(|c| *c != "cache-cleanup");
         assert!(plugin_api::permissions::allows(&cache, "cache_scan"));
@@ -548,6 +612,18 @@ mod tests {
     }
 
     #[test]
+    fn host_install_blocks_exit_and_failure_resumes_routing() {
+        let mut registry = Registry::default();
+        registry.begin_install().unwrap();
+        assert!(registry.begin_install().is_err());
+        assert!(registry.can_exit().is_err());
+        registry.finish_install(false);
+        assert!(!registry.is_exiting());
+        registry.can_exit().unwrap();
+        assert!(registry.begin_install().is_err());
+    }
+
+    #[test]
     fn busy_plugin_vetoes_exit_and_disable_without_losing_its_configuration() {
         struct Busy;
         impl PluginRuntime for Busy {
@@ -573,6 +649,7 @@ mod tests {
         plugin.runtime = Some(Box::new(Busy));
         assert!(registry.tray_labels(&registry.statuses())[0].contains("传输中"));
         assert!(registry.can_exit().is_err());
+        assert!(registry.begin_install().is_err());
         assert!(!registry.is_exiting());
         assert!(registry
             .configure(

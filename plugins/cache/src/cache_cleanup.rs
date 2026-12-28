@@ -634,7 +634,8 @@ pub fn scan(task: &Task) -> Result<(CacheScan, Plan), String> {
     task.check()?;
     targets.extend(kiri_targets(task, find_program("kiri").as_deref()));
     task.check()?;
-    let scan_id = NEXT.fetch_add(1, Ordering::Relaxed);
+    // Keep scan tokens distinct across worker replacements and safe for JavaScript.
+    let scan_id = (u64::from(std::process::id()) << 20) | NEXT.fetch_add(1, Ordering::Relaxed);
     let scan = CacheScan {
         scan_id,
         total_bytes: targets.iter().map(|t| t.public.size_bytes).sum(),

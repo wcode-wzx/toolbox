@@ -649,9 +649,8 @@ impl Monitor {
     fn launch(&self, settings: Settings, generation: u64) {
         self.signal.notify();
         let monitor = self.clone();
-        tauri::async_runtime::spawn(async move {
-            let result = tauri::async_runtime::spawn_blocking(move || check(&settings))
-                .await
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(move || check(&settings))
                 .map_err(|_| "体检任务中断，请重试".to_string());
             if let Ok(mut state) = monitor.state.lock() {
                 // Discard a late result after shutdown and reactivation.
@@ -698,8 +697,7 @@ impl Snapshot {
     }
 }
 
-#[tauri::command(rename = "health_overview")]
-pub fn overview(monitor: tauri::State<'_, Monitor>) -> Result<Overview, String> {
+pub fn overview(monitor: &Monitor) -> Result<Overview, String> {
     let state = monitor.state.lock().map_err(|_| "本机体检状态不可用")?;
     if !state.active {
         return Err("本机体检已停用".into());
@@ -707,11 +705,7 @@ pub fn overview(monitor: tauri::State<'_, Monitor>) -> Result<Overview, String> 
     Ok(state.snapshot.overview())
 }
 
-#[tauri::command(rename = "health_action")]
-pub fn local_health(
-    request: Action,
-    monitor: tauri::State<'_, Monitor>,
-) -> Result<Snapshot, String> {
+pub fn local_health(request: Action, monitor: &Monitor) -> Result<Snapshot, String> {
     let mut state = monitor.state.lock().map_err(|_| "本机体检状态不可用")?;
     if !state.active {
         return Err("本机体检已停用".into());

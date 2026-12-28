@@ -184,3 +184,8 @@ input{accent-color:var(--accent);margin:0}
   .project-footer{padding-top:4px}
   .project-footer button{min-height:26px}
 }
+@media(max-height:740px){
+  .rail{padding:12px 0 8px;gap:4px}
+  .rail .logo{margin-bottom:4px}
+  .rail a,.rail button:not(.credit){height:38px;width:38px}
+}

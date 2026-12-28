@@ -2,6 +2,8 @@
 
 扫描本机开发工具缓存，按项目显示路径和预计可回收空间。
 
+缓存清理作为独立原生插件随 Toolbox 提供。可在[更新中心](../../updates/README.md)单独更新、回滚或重新安装。切换版本前请等待扫描或清理结束。更换进程后需要重新扫描，旧清理计划会失效。
+
 适用平台为 macOS、Windows、Linux。
 
 [版本记录](CHANGELOG.md) · [开发规范](DEVELOPMENT.md) · [桌面端指南](../../docs/desktop.md) · [全部插件](../../README.md)

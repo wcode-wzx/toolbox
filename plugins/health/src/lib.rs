@@ -6,7 +6,6 @@ use std::{
     process::Command,
     thread::{self, JoinHandle},
 };
-use tauri::{ipc::Invoke, AppHandle, Manager, Wry};
 
 fn desktop_command(program: &str) -> Command {
     let command = Command::new(program);
@@ -30,30 +29,7 @@ struct HealthRuntime {
 }
 
 pub fn manifest() -> PluginManifest {
-    PluginManifest {
-        id: "health",
-        name: "本机体检",
-        version: env!("CARGO_PKG_VERSION"),
-        description: "Clash/Mihomo 本机网络、DNS 和分流体检",
-        entry: Some("health"),
-        platforms: vec![
-            plugin_api::Platform::Macos,
-            plugin_api::Platform::Windows,
-            plugin_api::Platform::Linux,
-        ],
-        capabilities: vec!["local-network", "diagnostics"],
-        background: true,
-    }
-}
-
-pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
-    let mut monitor = local_health::Monitor::default();
-    monitor.signal = app.state::<plugin_api::StatusSignal>().inner().clone();
-    app.manage(monitor.clone());
-    Box::new(HealthRuntime {
-        monitor,
-        worker: None,
-    })
+    native_runtime::health(env!("CARGO_PKG_VERSION"))
 }
 
 impl PluginRuntime for HealthRuntime {
@@ -103,6 +79,33 @@ impl Drop for HealthRuntime {
     }
 }
 
-pub fn invoke_handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![local_health::local_health, local_health::overview]
+impl native_runtime::Worker for HealthRuntime {
+    fn call(&self, command: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+        match command {
+            "health_action" => {
+                let request =
+                    serde_json::from_value(args["request"].clone()).map_err(|_| "体检参数无效")?;
+                Ok(serde_json::json!(local_health::local_health(
+                    request,
+                    &self.monitor
+                )?))
+            }
+            "health_overview" => Ok(serde_json::json!(local_health::overview(&self.monitor)?)),
+            _ => Err("未知体检命令".into()),
+        }
+    }
+}
+
+pub fn serve() -> Result<(), String> {
+    let (signal, rx) = plugin_api::StatusSignal::channel();
+    let mut monitor = local_health::Monitor::default();
+    monitor.signal = signal;
+    native_runtime::serve(
+        HealthRuntime {
+            monitor,
+            worker: None,
+        },
+        manifest(),
+        rx,
+    )
 }

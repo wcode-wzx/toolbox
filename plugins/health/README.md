@@ -2,6 +2,8 @@
 
 查看本机 Clash / Mihomo 的代理出口、DNS、TUN、分流规则和网站可达性。无需启动 ProxyGo。
 
+本机体检作为独立原生插件随 Toolbox 提供。可在[更新中心](../../updates/README.md)单独更新、回滚或重新安装。切换版本前请停止定时监测，等待当前一轮结束。会话内的体检历史会随进程退出而清空。
+
 适用平台为 macOS、Windows、Linux。
 
 [版本记录](CHANGELOG.md) · [开发规范](DEVELOPMENT.md) · [桌面端指南](../../docs/desktop.md) · [全部插件](../../README.md)

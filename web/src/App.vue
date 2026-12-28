@@ -5,12 +5,16 @@ import {useReorder} from './reorder'
 import {tasks} from './activity'
 import Notice from './Notice.vue'
 import { author, githubUrl, openGithub } from './github'
-import { Github, Store, Copy, House, Settings, X, Monitor, Sun, Moon, ListChecks, PinOff, SlidersHorizontal, ArrowUpRight } from 'lucide-vue-next'
+import { useUpdates } from './updates'
+import { ArrowDownToLine, Github, Store, Copy, House, Settings, X, Monitor, Sun, Moon, ListChecks, PinOff, SlidersHorizontal, ArrowUpRight } from 'lucide-vue-next'
 import toolboxIcon from '../../apps/desktop/icons/toolbox.svg?inline'
 import { host, type Plugin } from './api'
 import { ui, useToolbox, toggle } from './store'
 
 const store = useToolbox()
+const updates = useUpdates()
+onMounted(updates.start)
+onUnmounted(updates.stop)
 const pinned = computed(() => store.enabled.filter(p => !store.layout.unpinned.includes(p.id)))
 const router = useRouter()
 const rail = useReorder(()=>store.layout.order, ()=>pinned.value.map(p=>p.id))
@@ -136,6 +140,7 @@ onUnmounted(() => {
       <component :is="ui(p).icon" /><i v-if="tasks[p.id]" class="activity-dot"/>
     </RouterLink>
     <RouterLink class="prefs" to="/store" aria-label="插件商店" v-on="tipEvents"><Store/></RouterLink>
+    <RouterLink to="/updates" aria-label="更新中心" v-on="tipEvents"><ArrowDownToLine/><i v-if="updates.count" class="activity-dot"/></RouterLink>
     <RouterLink to="/activity" aria-label="任务中心" v-on="tipEvents"><ListChecks/><i v-if="Object.keys(tasks).length" class="activity-dot"/></RouterLink>
     <button aria-label="设置" v-on="tipEvents" @click="settings?.showModal(); sync()"><Settings /></button>
     <button class="credit" :aria-label="'作者 '+author+' · '+githubUrl" v-on="tipEvents"
@@ -182,6 +187,9 @@ onUnmounted(() => {
           <component :is="t.icon" />{{t.name}}
         </button>
       </div>
+    </div>
+    <div class="line"><strong>软件更新</strong>
+      <button class="outline" @click="settings?.close(); router.push('/updates')">更新中心与偏好</button>
     </div>
     <div class="line"><div><strong>登录时启动 Toolbox</strong>
       <p v-if="startup">{{ startup.tray ? '关闭窗口后继续在后台运行，可从托盘退出。' : '托盘不可用，关闭窗口将退出应用。' }}</p></div>

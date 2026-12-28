@@ -8,6 +8,12 @@
     }
     throw Error(name + ' 加载超时 ' + document.body.innerText.slice(-380) + ' img=' + document.querySelector('.fp-view img')?.naturalWidth)
   }
+  // WebKit can mark an occluded window hidden even when macOS still reports
+  // it focused. Reopen via the tray before each foreground workspace check.
+  const foreground = async () => {
+    if (document.hidden) await invoke('smoke_close')
+    await wait(() => !document.hidden, '工作区窗口可见')
+  }
   const expectBlocked = async (command,args) => {
     try { await invoke(command,args) } catch { return }
     throw Error(command + ' 未被拦截')
@@ -96,6 +102,7 @@
     if (frameport) {
       const fp = (op,data={}) => invoke('frameport_action',{op,data})
       const click = async selector => (await wait(() => document.querySelector(selector+':not(:disabled)'),selector)).click()
+      await foreground()
       frameport.click()
       await wait(() => !document.hidden, '演示相机窗口可见')
       await click('.fp-hero button')
@@ -116,6 +123,7 @@
         await new Promise(r => setTimeout(r,100))
       }
       if ((await fp('library')).length!==2) throw Error('后台下载或拍摄同步失败')
+      await foreground()
       frameport.click()
       await click('.fp-nav button')
       await wait(() => document.querySelectorAll('.fp-art img').length===2, '演示图库')
@@ -129,6 +137,7 @@
     if (codex) {
       const cx = (op,data={}) => invoke('codex_action',{op,data})
       const clickText = async name => (await wait(() => Array.from(document.querySelectorAll('.cx button:not(:disabled)')).find(b=>b.textContent.trim().startsWith(name)),name)).click()
+      await foreground()
       codex.click()
       await clickText('体验示例')
       await wait(() => document.querySelectorAll('.cx-account').length===4, '示例账号')

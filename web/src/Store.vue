@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowUpRight, BadgeCheck, ChevronRight, Github, Package, RefreshCw, Search, ShieldCheck, X } from 'lucide-vue-next'
+import { useUpdates } from './updates'
 import { host } from './api'
 import { openGithub } from './github'
 import { ui, useToolbox } from './store'
@@ -79,7 +80,16 @@ function ask(action:Operation){
 }
 const local=computed(()=>new Map(store.plugins.map(p=>[p.id,p])))
 const installed=(id:string)=>local.value.get(id)
-const list=computed(()=>catalog.value?.entries ?? [])
+const native=(id:string)=>id==='cache'||id==='health'
+const updates=useUpdates()
+const list=computed(()=>catalog.value?.entries.map(p=>{
+  if(!native(p.id))return p
+  const version=installed(p.id)?.version??null
+  const signed=updates.report?.rows.find(row=>row.id===p.id)
+  return {...p,installedVersion:version,runtime:'native' as const,
+    version:signed?.target??p.version,
+    update:!!version && (signed ? !!signed.target : p.update && p.installedVersion===version)}
+}) ?? [])
 const categories=computed(()=>[...new Set(list.value.map(item=>item.category))])
 const tabs=computed(()=>[
   {name:'全部', count:list.value.length},
@@ -172,7 +182,7 @@ async function launch(){
           <p>{{p.description}}</p>
           <footer>
             <span class="badge" :class="{update:p.update,live:p.installedVersion&&!p.update&&!p.incompatibility}">
-              {{p.update?'有更新':p.incompatibility|| (p.installedVersion?(p.runtime==='builtin'?'已内置':'已安装'):p.release?'已发布':'随主程序提供')}}</span>
+              {{p.update?'有更新':p.incompatibility|| (p.installedVersion?(p.runtime==='builtin'?'已内置':'已安装'):native(p.id)?'可安装':p.release?'已发布':'随主程序提供')}}</span>
             <button class="launch expanded" :disabled="busy" :aria-label="p.name+' 详情'" @click="show(p.id)">详情<ChevronRight/></button>
           </footer>
         </article>
@@ -182,7 +192,7 @@ async function launch(){
         <button v-if="catalog" class="outline" @click="reset">查看全部</button>
         <button v-else class="outline" @click="load('local')">重试</button>
       </div>
-      <p class="note">内置插件随 Toolbox 更新。独立 Web 工具可从发布包安装，更新后保留上一个版本。</p>
+      <p class="note">本机体检和缓存清理在更新中心独立管理。独立 Web 工具可从发布包安装，更新后保留上一个版本。</p>
     </div>
     <dialog ref="detail" aria-label="插件详情" @cancel="e=>{if(store.packageJob)e.preventDefault()}" @close="selected='';confirm=undefined">
       <template v-if="item">
@@ -194,7 +204,7 @@ async function launch(){
         <p>{{item.description}}</p>
         <dl>
           <dt>本机版本</dt><dd>{{item.installedVersion||'未安装'}} <b v-if="item.update">有更新</b></dd>
-          <dt>{{item.offlineOnly?'本地清单':'索引版本'}}</dt><dd>{{item.version}} · {{item.runtime==='builtin'?'随 Toolbox 更新':item.runtime}}</dd>
+          <dt>{{item.offlineOnly?'本地清单':'索引版本'}}</dt><dd>{{item.version}} · {{native(item.id)?'独立原生插件':item.runtime==='builtin'?'随 Toolbox 更新':item.runtime}}</dd>
           <dt>兼容要求</dt><dd>Toolbox ≥ {{item.minHostVersion}} · API v{{item.apiVersion}}</dd>
           <dt>系统支持</dt><dd>{{item.platforms.map(os=>platforms[os]).join(' / ')}}</dd>
           <dt>小组件</dt><dd>{{item.widgets.map(w=>w.name).join('、')||'无'}}</dd>
@@ -230,6 +240,7 @@ async function launch(){
         <footer v-else>
           <button class="outline" @click="visit(item)"><Github/>查看源码</button>
           <button v-if="item.release" class="outline" @click="visit(item,true)">查看发布页<ArrowUpRight/></button>
+          <button v-if="native(item.id)" class="outline" @click="detail?.close();router.push('/updates')">更新中心</button>
           <button v-if="plugin?.external" class="remove" @click="ask('uninstall')">卸载</button>
           <button v-if="item.previousVersion" class="outline" @click="ask('rollback')">回滚</button>
           <button v-if="plugin?.available && ui(plugin)" class="primary"

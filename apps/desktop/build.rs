@@ -25,5 +25,57 @@ fn main() {
         result.success(),
         "前端构建失败，请检查 npm ci --prefix web 是否已执行"
     );
+    // Keep the host independent of the implementation crates. Build the two
+    // executable targets in an isolated directory to avoid nested Cargo locks.
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let target = std::env::var("TARGET").unwrap();
+    let profile = std::env::var("PROFILE").unwrap();
+    for path in [
+        "../../Cargo.lock",
+        "../../crates/native-runtime",
+        "../../crates/plugin-api",
+        "../../plugins/health",
+        "../../plugins/cache",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    for id in ["health", "cache"] {
+        let content = std::fs::read_to_string(format!("../../plugins/{id}/Cargo.toml")).unwrap();
+        let version = content
+            .lines()
+            .find_map(|l| l.strip_prefix("version = "))
+            .unwrap()
+            .trim_matches('"');
+        println!(
+            "cargo:rustc-env=BUNDLED_{}_VERSION={}",
+            id.to_uppercase(),
+            version
+        );
+    }
+    let dir = out.join("sidecars");
+    let mut build = Command::new(std::env::var_os("CARGO").unwrap());
+    build
+        .args([
+            "build",
+            "--locked",
+            "--offline",
+            "--target",
+            &target,
+            "-p",
+            "plugin-cache",
+            "-p",
+            "plugin-health",
+            "--bins",
+            "--target-dir",
+        ])
+        .arg(&dir);
+    if profile == "release" {
+        build.arg("--release");
+    }
+    assert!(build.status().unwrap().success(), "原生插件构建失败");
+    println!(
+        "cargo:rustc-env=TOOLBOX_NATIVE_DIR={}",
+        dir.join(target).join(profile).display()
+    );
     tauri_build::build()
 }

@@ -8,3 +8,7 @@
 /web/playwright-report
 /apps/desktop/gen/
 /sdk/node_modules
+
+# Local update signing secrets
+*.key
+!updates/public.key

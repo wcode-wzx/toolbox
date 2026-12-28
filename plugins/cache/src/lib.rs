@@ -5,7 +5,6 @@ mod task;
 use plugin_api::{PluginManifest, PluginRuntime, PluginStatus};
 use std::sync::{Arc, Mutex};
 use task::Task;
-use tauri::{ipc::Invoke, AppHandle, Emitter, Manager, Wry};
 
 #[derive(Default)]
 struct State {
@@ -52,29 +51,7 @@ impl CacheRuntime {
 }
 
 pub fn manifest() -> PluginManifest {
-    PluginManifest {
-        id: "cache",
-        name: "缓存清理",
-        version: env!("CARGO_PKG_VERSION"),
-        description: "扫描和清理本机开发工具缓存",
-        entry: Some("cache"),
-        platforms: vec![
-            plugin_api::Platform::Macos,
-            plugin_api::Platform::Windows,
-            plugin_api::Platform::Linux,
-        ],
-        capabilities: vec!["cache-cleanup", "filesystem"],
-        background: false,
-    }
-}
-
-pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
-    let runtime = CacheRuntime(
-        Default::default(),
-        app.state::<plugin_api::StatusSignal>().inner().clone(),
-    );
-    app.manage(runtime.clone());
-    Box::new(runtime)
+    native_runtime::cache(env!("CARGO_PKG_VERSION"))
 }
 
 impl PluginRuntime for CacheRuntime {
@@ -112,57 +89,82 @@ impl PluginRuntime for CacheRuntime {
     }
 }
 
-#[tauri::command(rename = "cache_scan")]
-async fn scan(app: AppHandle) -> Result<cache_cleanup::CacheScan, String> {
-    let work = app.state::<CacheRuntime>().begin()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let (scan, plan) = cache_cleanup::scan(&work.task)?;
-        let mut state = work.runtime.0.lock().map_err(|_| "缓存清理状态不可用")?;
-        work.task.check()?;
-        state.plan = Some(plan);
-        Ok(scan)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-
-#[tauri::command(rename = "cache_cancel")]
-fn cancel(runtime: tauri::State<'_, CacheRuntime>) -> Result<(), String> {
-    let state = runtime.0.lock().map_err(|_| "缓存清理状态不可用")?;
-    state
-        .task
-        .as_ref()
-        .ok_or("任务尚未开始或已经结束")?
-        .cancel();
-    Ok(())
-}
-
-#[tauri::command(rename = "cache_clean")]
-async fn clean(
-    request: cache_cleanup::CacheCleanRequest,
-    app: AppHandle,
-) -> Result<cache_cleanup::CacheCleanResult, String> {
-    if request.ids.is_empty() {
-        return Err("请先选择缓存项目".into());
+impl native_runtime::Worker for CacheRuntime {
+    fn prepare(
+        &self,
+        command: &str,
+        args: &serde_json::Value,
+    ) -> Result<Option<native_runtime::Job>, String> {
+        match command {
+            "cache_scan" => {
+                let work = self.begin()?;
+                Ok(Some(Box::new(move || {
+                    let (scan, plan) = cache_cleanup::scan(&work.task)?;
+                    let mut state = work.runtime.0.lock().map_err(|_| "缓存清理状态不可用")?;
+                    work.task.check()?;
+                    state.plan = Some(plan);
+                    Ok(serde_json::json!(scan))
+                })))
+            }
+            "cache_clean" => {
+                let request: cache_cleanup::CacheCleanRequest =
+                    serde_json::from_value(args["request"].clone()).map_err(|_| "清理参数无效")?;
+                if request.ids.is_empty() {
+                    return Err("请先选择缓存项目".into());
+                }
+                let work = self.begin()?;
+                Ok(Some(Box::new(move || {
+                    let plan = work.plan.as_ref().ok_or("扫描结果已失效，请重新扫描")?;
+                    let result = plan.clean(request, &work.task, native_runtime::progress)?;
+                    Ok(serde_json::json!(result))
+                })))
+            }
+            _ => Ok(None),
+        }
     }
-    let work = app.state::<CacheRuntime>().begin()?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let plan = work.plan.as_ref().ok_or("扫描结果已失效，请重新扫描")?;
-        plan.clean(request, &work.task, |progress| {
-            let _ = app.emit("cache:progress", progress);
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    fn call(&self, command: &str, _args: serde_json::Value) -> Result<serde_json::Value, String> {
+        match command {
+            "cache_cancel" => {
+                let state = self.0.lock().map_err(|_| "缓存清理状态不可用")?;
+                state
+                    .task
+                    .as_ref()
+                    .ok_or("任务尚未开始或已经结束")?
+                    .cancel();
+                Ok(serde_json::Value::Null)
+            }
+            _ => Err("未知缓存命令".into()),
+        }
+    }
 }
 
-pub fn invoke_handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![scan, clean, cancel]
+pub fn serve() -> Result<(), String> {
+    let (signal, rx) = plugin_api::StatusSignal::channel();
+    native_runtime::serve(CacheRuntime(Default::default(), signal), manifest(), rx)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancel_before_scan_thread_starts() {
+        use native_runtime::Worker;
+        let mut runtime = CacheRuntime::default();
+        runtime.start().unwrap();
+        let job = runtime
+            .prepare("cache_scan", &serde_json::Value::Null)
+            .unwrap()
+            .unwrap();
+        assert!(runtime
+            .prepare("cache_scan", &serde_json::Value::Null)
+            .is_err());
+        runtime
+            .call("cache_cancel", serde_json::Value::Null)
+            .unwrap();
+        assert!(job().unwrap_err().contains("取消"));
+        runtime.can_shutdown().unwrap();
+    }
 
     #[test]
     fn clean_requires_active_plugin_and_blocks_shutdown_and_overlap() {

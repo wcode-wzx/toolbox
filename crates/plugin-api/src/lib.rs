@@ -74,7 +74,7 @@ pub trait PluginRuntime: Send {
     fn shutdown(&mut self);
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase", tag = "state", content = "detail")]
 pub enum PluginStatus {
     Idle,

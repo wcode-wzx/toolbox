@@ -27,9 +27,13 @@ with (stage / 'artifacts.jsonl').open() as messages:
         msg = json.loads(line)
         if msg['reason'] == 'compiler-artifact' and msg['target']['name'] == 'toolbox-desktop' and msg['executable']:
             binaries['toolbox-desktop'] = msg['executable']
-        if msg['reason'] == 'build-script-executed' and 'plugin-frameport' in msg['package_id']:
+        if msg['reason'] == 'build-script-executed' and 'toolbox-desktop' in msg['package_id']:
+            native = pathlib.Path(dict(msg['env'])['TOOLBOX_NATIVE_DIR'])
+            for name in ('plugin-health','plugin-cache'):
+                binaries[name] = native/name
+        if msg['reason'] == 'build-script-executed' and 'plugin-frameport'  in msg['package_id']:
             binaries['frameport-bridge'] = pathlib.Path(msg['out_dir']) / 'frameport-bridge'
-for name in ('toolbox-desktop', 'frameport-bridge'):
+for name in ('toolbox-desktop', 'frameport-bridge', 'plugin-health', 'plugin-cache'):
     shutil.copy(binaries[name], contents / 'MacOS' / name)
 desktop = pathlib.Path('apps/desktop')
 cfg = json.loads((desktop / 'tauri.conf.json').read_text())
@@ -57,7 +61,9 @@ cp apps/desktop/icons/icon.icns "$res/"
   cp "$goroot/LICENSE" "$res/Licenses/go.txt"
 )
 plutil -lint "$out/Contents/Info.plist"
-codesign --force --sign - "$bin/frameport-bridge"
+for name in frameport-bridge plugin-health plugin-cache; do
+  codesign --force --sign - "$bin/$name"
+done
 codesign --force --sign - "$out"
 codesign --verify --deep --strict "$out"
 if [ -d "$dir/Toolbox.app" ]; then

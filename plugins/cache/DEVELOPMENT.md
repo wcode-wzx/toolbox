@@ -15,6 +15,12 @@
 - `cache_cancel` 只发出取消请求。工作线程结束前保留任务占用，阻止并发执行、停用和退出。
 - [小组件摘要](../../web/plugins/cache/summary.ts)只保存统计和状态。打开首页、添加小组件或切换布局都不得触发清理或扫描。
 
+## 原生进程与更新
+
+`plugin-cache` 通过 [native-runtime](../../crates/native-runtime/src/lib.rs) 使用标准输入输出传输协议 v1 消息，日志不得写到标准输出。进程版本来自本包的 Cargo.toml。涉及协议、命令权限或页面的修改要同步检查宿主适配器和最低宿主版本。切换版本前请等待扫描或清理结束。更换进程后需要重新扫描，旧清理计划会失效。
+
+在 macOS 上运行 `scripts/test-updates.sh` 验证签名、进程替换和失败恢复。打包规则见[发布指南](../../updates/README.md)。
+
 ## 验证
 
 按[测试准备](../../docs/plugins.md#测试准备)配置环境，在仓库根目录运行。
