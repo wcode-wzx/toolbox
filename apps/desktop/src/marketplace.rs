@@ -434,6 +434,52 @@ pub async fn host_open_github(
 mod tests {
     use super::*;
     #[test]
+    #[ignore = "Read a real release using the desktop transport in an isolated directory"]
+    fn live_distribution() {
+        let mode = match std::env::var("TOOLBOX_TEST_SOURCE").as_deref() {
+            Ok("private") => Mode::Private,
+            Ok("public") => Mode::Public,
+            _ => panic!("请显式选择 public 或 private"),
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("index.json");
+        let snap = snapshot(Some(path.clone()), Some(|| fetch(mode))).unwrap();
+        assert_eq!(snap.source, "github", "{:?}", snap.warning);
+        assert_eq!(std::fs::read(path).unwrap(), BUNDLED, "远端索引与本地不同");
+        let p = snap.index.plugins.iter().find(|p| p.id == "dedup").unwrap();
+        let release = p.release.as_ref().unwrap();
+        let root = temp.path().join("web-plugins");
+        let open = || Library::load(root.clone(), env!("CARGO_PKG_VERSION")).unwrap();
+        let mut lib = open();
+        let asset = release
+            .assets
+            .iter()
+            .find(|a| {
+                a.platform == plugin_api::Platform::current() && a.arch == std::env::consts::ARCH
+            })
+            .unwrap();
+        lib.install(p, &asset.sha256, |a| {
+            fetch_asset(&p.repository, &release.tag, a, mode == Mode::Private)
+        })
+        .unwrap();
+        let mut reopened = open();
+        let version = p.version.to_string();
+        let cases: Vec<(String, String)> =
+            serde_json::from_str(include_str!("../../../plugins/dedup/cases.json")).unwrap();
+        for (input, expected) in &cases {
+            assert_eq!(&reopened.run(&p.id, &version, input).unwrap(), expected)
+        }
+        reopened.uninstall(&p.id).unwrap();
+        assert!(open().record(&p.id).is_none());
+        println!(
+            "{} · {} bytes · {} cases · uninstall OK",
+            asset.name,
+            asset.size,
+            cases.len()
+        );
+    }
+
+    #[test]
     fn bad_remote_preserves_valid_cache_and_bad_cache_uses_bundle() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("index");

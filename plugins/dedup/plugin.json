@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "dedup",
+  "name": "文本去重",
+  "version": "1.0.0",
+  "description": "按行去除重复文本，保留首次出现的顺序、大小写和空格。",
+  "category": "文本",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "web",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": ["macos", "windows", "linux"],
+  "capabilities": [],
+  "background": false,
+  "widgets": []
+}

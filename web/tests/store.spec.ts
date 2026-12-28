@@ -11,7 +11,7 @@ test.beforeEach(async({page})=>{
       widgets:[],permissions:[],addedPermissions:[],capabilities:[],apiVersion:1,minHostVersion:'0.1.0'}
     const calls:string[]=[]
     const links:unknown[]=[]
-    const installed=plugins.map(p=>({...p,entry:p.id,enabled:p.id!=='cache',available:true,startup:false,started:false}))
+    const installed=plugins.filter(p=>p.runtime==="builtin").map(p=>({...p,entry:p.id,enabled:p.id!=='cache',available:true,startup:false,started:false}))
     Object.assign(window,{calls,links,__TAURI__:{
       event:{listen:async()=>()=>{}},
       core:{invoke:async(command:string,args:any)=>{
@@ -40,7 +40,7 @@ test.beforeEach(async({page})=>{
         if(command==='host_store_catalog'){
           calls.push(args.mode)
           const remote=args.mode!=='local'
-          const entries=plugins.map(p=>({...p,installedVersion:p.version,
+          const entries=plugins.map(p=>({...p,installedVersion:p.runtime==='builtin'?p.version:null,
             update:remote&&p.id==='cache',version:remote&&p.id==='cache'?'0.2.0':p.version,
             permissions:p.capabilities,addedPermissions:[],incompatibility:null}))
           const version=(window as any).sampleVersion
@@ -68,7 +68,7 @@ test('lazy store, filters and offline / CLI version checks',async({page},testInf
   expect(await page.evaluate(()=>(window as any).calls)).not.toContain('host_store_catalog')
   await page.getByRole('link',{name:'插件商店'}).click()
   await expect(page.getByText(/内置索引/)).toBeVisible()
-  await expect(page.getByRole('article')).toHaveCount(5)
+  await expect(page.getByRole('article')).toHaveCount(registry.plugins.length)
   expect(await page.evaluate(()=>(window as any).calls)).toContain('local')
   await page.screenshot({path:testInfo.outputPath('store.png')})
   await page.getByLabel('插件分类').selectOption('网络')

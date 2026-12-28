@@ -12,7 +12,7 @@ Toolbox 采用桌面宿主与内置插件协作的方式。Rust 后端通过 Car
 | [插件接口](crates/plugin-api/src/lib.rs) | 通过 `PluginManifest` 声明插件信息和支持平台，通过 `PluginRuntime` 统一启动、状态查询和关闭流程。 |
 | [插件商店](registry/README.md) | 在同一仓库维护官方和社区清单。商店按需读取 GitHub 索引，检查版本、兼容性和权限，管理 Web 工具的安装、更新、回滚和卸载。 |
 | [公共界面](web/src/) | 使用 Vue 3、TypeScript、Pinia 和 Vue Router 管理导航、主题、工作区缓存、任务中心和运行诊断。 |
-| [插件后端](plugins/) 与 [插件界面](web/plugins/) | 每个插件用相同的 ID 对应一个 Rust 包和一套 Vue 页面，自行管理业务逻辑、数据和后台任务。 |
+| [插件后端](plugins/) 与 [插件界面](web/plugins/) | 每个内置插件用相同的 ID 对应一个 Rust 包和一套 Vue 页面，自行管理业务逻辑、数据和后台任务。 |
 
 **页面和后台任务分别管理。** 以 Frameport 为例，用户发起照片传输后，宿主将界面发出的 Tauri 命令转给 Frameport 的 Rust 后端。切换到其他插件时，图库页面暂停刷新，传输仍会继续。宿主收到状态变化通知后，更新任务中心和托盘。
 
@@ -26,7 +26,15 @@ Toolbox 采用桌面宿主与内置插件协作的方式。Rust 后端通过 Car
 | [本机体检](plugins/health/README.md) | 检查 Clash / Mihomo 的网络出口、DNS、分流和网站可达性，支持定时监测。 |
 | [缓存清理](plugins/cache/README.md) | 扫描开发工具缓存，估算可回收空间，按选择清理。 |
 
+## 独立插件
+
+在「插件商店」中点击「检查更新」，选择工具并确认安装。已安装的工具会出现在首页和侧栏。
+
+- [文本去重](plugins/dedup/README.md) 按行去除重复文本，保留首次出现的顺序和空格。
+
 ## 开发文档
+
+- [Web 插件 SDK](sdk/README.md) 介绍文本工具开发、测试和自动发布。
 
 - [桌面端指南](docs/desktop.md)涵盖本地运行、构建打包和测试。
 - [插件开发规范](docs/plugins.md)介绍插件注册、生命周期、状态通知和接入示例。各插件的使用说明、版本记录和专属开发规范可从上表进入。

@@ -1,0 +1,39 @@
+name: Publish Toolbox plugin
+run-name: Publish ${{ inputs.plugin }} v${{ inputs.version }}
+on:
+  workflow_dispatch:
+    inputs:
+      plugin:
+        description: Official plugin ID
+        required: true
+        type: string
+      version:
+        description: Version in plugin.json (without v)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: toolbox-registry
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'wcode-wzx/toolbox'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build, test, publish and verify the index
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLUGIN: ${{ inputs.plugin }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          scripts/release-plugin.sh "$PLUGIN" "$VERSION" --publish
