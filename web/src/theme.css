@@ -28,6 +28,11 @@ svg{width:17px;height:17px;stroke-width:1.8;flex:none}
 .rail svg{width:21px;height:21px}
 .rail hr{border:0;background:var(--border);height:1px;width:28px;margin:3px 0}
 .rail a.router-link-active{background:var(--soft);color:var(--accent)}
+.rail-tip{position:fixed;z-index:110;pointer-events:none;transform:translateY(-50%);
+  padding:6px 11px;border-radius:8px;background:var(--ink);color:var(--surface);
+  font-size:13px;font-weight:500;white-space:nowrap;box-shadow:0 3px 12px #0c132826}
+.rail-tip::before{content:"";position:absolute;left:-4px;top:50%;width:8px;height:8px;
+  transform:translateY(-50%) rotate(45deg);background:inherit}
 .rail .logo{display:grid;place-items:center;background:linear-gradient(140deg,#6087ff,#314bdc);color:white;
   margin-bottom:20px;width:36px;height:36px;box-shadow:0 3px 7px #304bd926}
 .logo svg{width:24px;height:24px}

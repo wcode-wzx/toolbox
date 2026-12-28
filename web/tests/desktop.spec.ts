@@ -122,3 +122,33 @@ test('unpin keeps the plugin accessible and restores on reload',async ({page})=>
   await page.getByRole('button',{name:'打开 ProxyGo'}).click()
   await expect(page.locator('#welcome')).toBeVisible()
 })
+
+test('navigation rail shows names on hover and keyboard focus without opening tools',async({page},info)=>{
+  await page.setViewportSize({width:1024,height:640})
+  const rail=page.getByRole('navigation',{name:'主导航'})
+  const tip=page.getByRole('tooltip')
+  for(const name of ['Toolbox','首页','ProxyGo','Frameport','Codex 账号管家','本机体检','缓存清理','设置']){
+    const icon=rail.locator('[aria-label="'+name+'"]')
+    await icon.hover()
+    await expect(tip).toHaveText(name)
+    const box=(await tip.boundingBox())!
+    const item=(await icon.boundingBox())!
+    expect(box.x).toBeGreaterThan(item.x+item.width)
+    expect(Math.abs(box.y+box.height/2-item.y-item.height/2)).toBeLessThan(1)
+    if(name==='Codex 账号管家')await page.screenshot({path:info.outputPath('rail.png')})
+  }
+  await page.mouse.move(300,40)
+  await expect(tip).toHaveCount(0)
+  await page.keyboard.press('Tab')
+  await expect(tip).toHaveText('首页')
+  await page.keyboard.press('Escape')
+  await expect(tip).toHaveCount(0)
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.keyboard.press('Tab')
+  await expect(tip).toHaveText('ProxyGo')
+  await page.screenshot({path:info.outputPath('rail-dark.png')})
+  expect(await commands(page)).toEqual(['host_list_plugins'])
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.proxygo-workspace')).toBeVisible()
+  await expect(tip).toHaveCount(0)
+})

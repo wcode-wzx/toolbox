@@ -6,6 +6,31 @@ import { ui, useToolbox } from './store'
 
 const store = useToolbox()
 const pinned = computed(() => store.enabled.filter(p => !store.layout.unpinned.includes(p.id)))
+const tip = ref<{label:string, left:number, top:number}>()
+function showTip(event: Event) {
+  const item = event.currentTarget as HTMLElement
+  if (event.type === 'focus' && !item.matches(':focus-visible')) return
+  const label = item.getAttribute('aria-label')
+  if (!label) return
+  const rect = item.getBoundingClientRect()
+  tip.value = {label, left:rect.right + 18, top:Math.max(20, Math.min(window.innerHeight - 20, rect.top + rect.height / 2))}
+}
+function hideTip() { tip.value = undefined }
+function dismissTip(event: KeyboardEvent) {
+  if (event.key === 'Escape') hideTip()
+}
+const tipEvents = {mouseenter:showTip, mouseleave:hideTip, focus:showTip, blur:hideTip}
+watchEffect(cleanup => {
+  if (!tip.value) return
+  window.addEventListener('keydown', dismissTip)
+  window.addEventListener('blur', hideTip)
+  window.addEventListener('resize', hideTip)
+  cleanup(() => {
+    window.removeEventListener('keydown', dismissTip)
+    window.removeEventListener('blur', hideTip)
+    window.removeEventListener('resize', hideTip)
+  })
+})
 const settings = ref<HTMLDialogElement>()
 const visible = ref(!document.hidden)
 const onVisibility = () => { visible.value = !document.hidden }
@@ -44,15 +69,16 @@ onUnmounted(() => { document.removeEventListener('visibilitychange',onVisibility
 </script>
 
 <template>
-  <nav class="rail" aria-label="主导航">
-    <div class="logo" title="Toolbox"><Box :size="24" /></div>
-    <RouterLink to="/" title="首页" aria-label="首页"><House /></RouterLink>
+  <nav class="rail" aria-label="主导航" @scroll="hideTip" @click="hideTip">
+    <div class="logo" role="img" aria-label="Toolbox" v-on="tipEvents"><Box :size="24" /></div>
+    <RouterLink to="/" aria-label="首页" v-on="tipEvents"><House /></RouterLink>
     <hr v-if="pinned.length">
-    <RouterLink v-for="p in pinned" :key="p.id" :to="'/plugin/'+p.id" :title="p.name" :aria-label="p.name">
+    <RouterLink v-for="p in pinned" :key="p.id" :to="'/plugin/'+p.id" :aria-label="p.name" v-on="tipEvents">
       <component :is="ui(p).icon" />
     </RouterLink>
-    <button class="prefs" aria-label="设置" title="设置" @click="settings?.showModal(); sync()"><Settings /></button>
+    <button class="prefs" aria-label="设置" v-on="tipEvents" @click="settings?.showModal(); sync()"><Settings /></button>
   </nav>
+  <div v-if="tip" role="tooltip" class="rail-tip" :style="{left:tip.left+'px', top:tip.top+'px'}">{{tip.label}}</div>
   <main class="stage">
     <div v-if="!store.ready" class="unavailable">
       <h2>插件列表加载失败</h2><p>{{store.error}}</p><button @click="store.load()">重试</button>
