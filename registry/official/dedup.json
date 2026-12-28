@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "id": "dedup",
+  "name": "文本去重",
+  "version": "1.0.0",
+  "description": "按行去除重复文本，保留首次出现的顺序、大小写和空格。",
+  "category": "文本",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "web",
+  "apiVersion": 1,
+  "minHostVersion": "0.1.0",
+  "platforms": [
+    "macos",
+    "windows",
+    "linux"
+  ],
+  "capabilities": [],
+  "background": false,
+  "widgets": [],
+  "release": {
+    "tag": "dedup-v1.0.0",
+    "assets": [
+      {
+        "platform": "macos",
+        "arch": "aarch64",
+        "name": "dedup-v1.0.0-macos-aarch64.zip",
+        "sha256": "788f233a4654fb0ceba59ce3bf378c112fa5ab04e6336260a64a0c0d8f8aa66c",
+        "size": 4505
+      },
+      {
+        "platform": "macos",
+        "arch": "x86_64",
+        "name": "dedup-v1.0.0-macos-x86_64.zip",
+        "sha256": "788f233a4654fb0ceba59ce3bf378c112fa5ab04e6336260a64a0c0d8f8aa66c",
+        "size": 4505
+      },
+      {
+        "platform": "windows",
+        "arch": "aarch64",
+        "name": "dedup-v1.0.0-windows-aarch64.zip",
+        "sha256": "788f233a4654fb0ceba59ce3bf378c112fa5ab04e6336260a64a0c0d8f8aa66c",
+        "size": 4505
+      },
+      {
+        "platform": "windows",
+        "arch": "x86_64",
+        "name": "dedup-v1.0.0-windows-x86_64.zip",
+        "sha256": "788f233a4654fb0ceba59ce3bf378c112fa5ab04e6336260a64a0c0d8f8aa66c",
+        "size": 4505
+      },
+      {
+        "platform": "linux",
+        "arch": "aarch64",
+        "name": "dedup-v1.0.0-linux-aarch64.zip",
+        "sha256": "788f233a4654fb0ceba59ce3bf378c112fa5ab04e6336260a64a0c0d8f8aa66c",
+        "size": 4505
+      },
+      {
+        "platform": "linux",
+        "arch": "x86_64",
+        "name": "dedup-v1.0.0-linux-x86_64.zip",
+        "sha256": "788f233a4654fb0ceba59ce3bf378c112fa5ab04e6336260a64a0c0d8f8aa66c",
+        "size": 4505
+      }
+    ]
+  }
+}
