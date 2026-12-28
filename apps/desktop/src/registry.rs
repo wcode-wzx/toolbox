@@ -344,16 +344,37 @@ impl Registry {
 }
 
 #[tauri::command]
-pub fn host_list_plugins(registry: State<'_, Shared>) -> Result<Vec<PluginInfo>, String> {
-    let registry = registry.lock().map_err(|_| "插件状态不可用")?;
-    Ok(registry
+pub fn host_list_plugins(
+    app: AppHandle,
+    registry: State<'_, Shared>,
+) -> Result<Vec<serde_json::Value>, String> {
+    let mut plugins: Vec<_> = registry
+        .lock()
+        .map_err(|_| "插件状态不可用")?
         .plugins
         .iter()
-        .map(|p| PluginInfo {
-            status: p.status(),
-            ..p.info.clone()
+        .map(|p| {
+            serde_json::json!(PluginInfo {
+                status: p.status(),
+                ..p.info.clone()
+            })
         })
-        .collect())
+        .collect();
+    // A damaged external install record must never prevent opening built-ins.
+    if let Ok(library) = crate::marketplace::library(&app) {
+        for record in library.installed() {
+            let p = &record.current;
+            if plugins.iter().any(|row| row["id"] == p.id) {
+                continue;
+            }
+            plugins.push(serde_json::json!({
+                "id":p.id,"name":p.name,"version":p.version,"description":p.description,
+                "entry":null,"external":true,"available":true,"enabled":record.enabled,
+                "platforms":p.platforms,"capabilities":[],"startup":false,"started":false,"background":false,"error":null
+            }));
+        }
+    }
+    Ok(plugins)
 }
 
 #[tauri::command]

@@ -40,6 +40,6 @@ onBeforeUnmount(() => offsets.clear())
 
 <template>
   <div ref="root" class="workspace-slot" v-show="active" @scroll.capture="remember">
-    <component :is="ui(plugin).page" :active="active"/>
+    <component :is="ui(plugin).page" :active="active" v-bind="plugin.external?{plugin}:{}"/>
   </div>
 </template>

@@ -101,3 +101,132 @@ fn community_releases_require_namespaced_ids_valid_assets_and_matching_tags() {
         assert!(parse(&broken).is_err(), "{path}");
     }
 }
+
+mod lifecycle {
+    use super::*;
+    use crate::fixtures::*;
+    use crate::packages::{digest, Library};
+    use std::fs;
+    fn index(p: &Manifest) -> Registry {
+        Registry {
+            schema_version: SCHEMA,
+            plugins: vec![p.clone()],
+        }
+    }
+
+    #[test]
+    fn install_restart_update_offline_rollback_and_remove() {
+        let temp = tempfile::tempdir().unwrap();
+        let open = || Library::load(temp.path().into(), "0.1.0").unwrap();
+        let (one, first) = package("1.0.0", ECHO, "main.wasm");
+        let (two, second) = package("1.1.0", UPPER, "main.wasm");
+        install(&mut open(), &one, &first).unwrap();
+        let mut lib = open();
+        assert_eq!(lib.run(ID, "1.0.0", "a中文").unwrap(), "a中文");
+        assert!(lib.listings(index(&two), &[])[0].update);
+        lib.configure(ID, false).unwrap();
+        install(&mut lib, &two, &second).unwrap();
+        assert!(open().run(ID, "1.1.0", "abc").is_err());
+        lib.configure(ID, true).unwrap();
+        assert_eq!(lib.run(ID, "1.1.0", "a1Z中文").unwrap(), "A1Z中文");
+        assert!(lib.run(ID, "1.0.0", "stale").is_err());
+        assert!(install(&mut lib, &one, &first).is_err());
+        let offline = lib.listings(Registry::parse(BUNDLED).unwrap(), &[]);
+        let local = offline.last().unwrap();
+        assert!(local.offline_only && local.package_hash.is_none());
+        assert_eq!(local.previous_version.as_deref(), Some("1.0.0"));
+        lib.rollback(ID).unwrap();
+        assert_eq!(open().run(ID, "1.0.0", "test").unwrap(), "test");
+        assert!(lib.rollback(ID).is_err());
+        lib.uninstall(ID).unwrap();
+        assert!(open().installed().next().is_none());
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn rejected_downloads_and_bad_archives_leave_current_version_untouched() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut lib = Library::load(temp.path().into(), "0.1.0").unwrap();
+        let (p, bytes) = package("1.0.0", ECHO, "main.wasm");
+        install(&mut lib, &p, &bytes).unwrap();
+        let (next, mut data) = package("1.1.0", UPPER, "main.wasm");
+        let hash = &next.target_asset().unwrap().sha256;
+        assert!(lib.install(&next, "stale", |_| panic!()).is_err());
+        assert!(lib.install(&next, hash, |_| Err("timeout".into())).is_err());
+        data[0] ^= 1;
+        assert!(install(&mut lib, &next, &data).is_err());
+        let (bad, data) = package("1.1.0", UPPER, "../main.wasm");
+        assert!(install(&mut lib, &bad, &data).is_err());
+        let (mut renamed, data) = package("1.1.0", UPPER, "main.wasm");
+        renamed.version = Version::new(1, 2, 0);
+        renamed.release.as_mut().unwrap().tag = format!("{ID}-v1.2.0");
+        assert!(install(&mut lib, &renamed, &data).is_err());
+        let (bad, data) = package("1.1.0", "(module)", "main.wasm");
+        assert!(install(&mut lib, &bad, &data).is_err());
+        assert_eq!(lib.run(ID, "1.0.0", "abc").unwrap(), "abc");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn only_compatible_permissionless_packages_can_be_downloaded() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut lib = Library::load(temp.path().into(), "0.1.0").unwrap();
+        let (p, _) = package("1.0.0", ECHO, "main.wasm");
+        for key in [
+            "capabilities",
+            "api",
+            "host",
+            "background",
+            "native",
+            "size",
+        ] {
+            let mut bad = p.clone();
+            match key {
+                "capabilities" => bad.capabilities.push("filesystem".into()),
+                "api" => bad.api_version = 2,
+                "host" => bad.min_host_version = Version::new(5, 0, 0),
+                "background" => bad.background = true,
+                "native" => bad.runtime = Runtime::Native,
+                _ => bad.release.as_mut().unwrap().assets[0].size = 10_000_000,
+            }
+            let hash = &bad.target_asset().unwrap().sha256;
+            assert!(lib.install(&bad, hash, |_| panic!()).is_err());
+            assert!(lib.listings(index(&bad), &[])[0].package_hash.is_none());
+        }
+    }
+
+    #[test]
+    fn damaged_rollback_package_does_not_replace_working_copy() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut lib = Library::load(temp.path().into(), "0.1.0").unwrap();
+        let (p, first) = package("1.0.0", ECHO, "main.wasm");
+        let (next, second) = package("2.0.0", UPPER, "main.wasm");
+        install(&mut lib, &p, &first).unwrap();
+        install(&mut lib, &next, &second).unwrap();
+        fs::write(
+            temp.path().join(format!("{}.zip", digest(&first))),
+            b"broken",
+        )
+        .unwrap();
+        assert!(lib.rollback(ID).is_err());
+        assert_eq!(lib.run(ID, "2.0.0", "a").unwrap(), "A");
+        fs::write(
+            temp.path().join(format!("{}.zip", digest(&second))),
+            b"broken",
+        )
+        .unwrap();
+        assert!(lib.run(ID, "2.0.0", "a").is_err());
+        lib.uninstall(ID).unwrap();
+    }
+
+    #[test]
+    fn sandbox_limits_imports_memory_fuel_and_io() {
+        let run =
+            |wat: &str, text: &str| sandbox::execute(&wat::parse_str(wat).unwrap(), Some(text));
+        assert!(run(r#"(module (import "host" "read" (func)))"#, "").is_err());
+        assert!(run(&ECHO.replace(" 4)", " 300)"), "").is_err());
+        assert!(run(&ECHO.replace("(i64.shl", "(loop (br 0)) (i64.shl"), "").is_err());
+        assert!(run(ECHO, &"a".repeat(256 * 1024 + 1)).is_err());
+        assert!(run(&ECHO.replace("i32.const 0", "i32.const -1"), "abc").is_err());
+    }
+}

@@ -1,6 +1,6 @@
 //! GitHub index transport and cache. All filesystem and network work runs off the UI thread.
 use crate::registry::Shared;
-use plugin_store::{Listing, Registry, BUNDLED, LIMIT, REPOSITORY};
+use plugin_store::{packages::Library, Asset, Listing, Registry, BUNDLED, LIMIT, REPOSITORY};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -28,58 +28,120 @@ pub struct Catalog {
     entries: Vec<Listing>,
 }
 
-fn read_limited(file: File) -> Result<Vec<u8>, String> {
+fn read_limited(file: File, limit: usize) -> Result<Vec<u8>, String> {
     let mut data = vec![];
-    file.take(LIMIT as u64 + 1)
+    file.take(limit as u64 + 1)
         .read_to_end(&mut data)
-        .map_err(|_| "索引读取失败")?;
-    if data.len() > LIMIT {
-        return Err("插件索引过大".into());
+        .map_err(|_| "文件读取失败")?;
+    if data.len() > limit {
+        return Err("文件超出声明大小".into());
     }
     Ok(data)
 }
 
+fn gh() -> Command {
+    let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
+        .into_iter()
+        .find(|path| Path::new(path).is_file())
+        .unwrap_or("gh");
+    let mut cmd = Command::new(path);
+    cmd.env("GH_PROMPT_DISABLED", "1")
+        .env("GH_NO_UPDATE_NOTIFIER", "1");
+    cmd
+}
+fn curl(limit: usize, seconds: u64) -> Command {
+    let mut cmd = Command::new(if cfg!(target_os = "macos") {
+        "/usr/bin/curl"
+    } else {
+        "curl"
+    });
+    cmd.args([
+        "-q",
+        "-fsS",
+        "--proto",
+        "=https",
+        "--max-time",
+        &seconds.to_string(),
+        "--max-filesize",
+        &limit.to_string(),
+    ]);
+    cmd
+}
 fn fetch(mode: Mode) -> Result<Vec<u8>, String> {
-    let (mut cmd, fail) = if mode == Mode::Private {
-        let gh = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
-            .into_iter()
-            .find(|path| Path::new(path).is_file())
-            .unwrap_or("gh");
-        let mut cmd = Command::new(gh);
-        cmd.env("GH_PROMPT_DISABLED", "1")
-            .env("GH_NO_UPDATE_NOTIFIER", "1")
-            .args([
-                "api",
-                "--hostname",
-                "github.com",
-                "-H",
-                "Accept: application/vnd.github.raw+json",
-                &format!("repos/{REPOSITORY}/contents/registry/registry.json?ref=main"),
-            ]);
-        (
+    if mode == Mode::Private {
+        let mut cmd = gh();
+        cmd.args([
+            "api",
+            "--hostname",
+            "github.com",
+            "-H",
+            "Accept: application/vnd.github.raw+json",
+            &format!("repos/{REPOSITORY}/contents/registry/registry.json?ref=main"),
+        ]);
+        download(
             cmd,
+            LIMIT,
+            15,
             "无法读取私有索引，请确认 GitHub CLI 已登录、有仓库权限且 main 已发布索引。",
         )
     } else {
-        let mut cmd = Command::new(if cfg!(target_os = "macos") {
-            "/usr/bin/curl"
-        } else {
-            "curl"
-        });
-        cmd.args([
-            "-q",
-            "-fsS",
-            "--max-time",
-            "12",
-            "--max-filesize",
-            &LIMIT.to_string(),
-            &format!("https://raw.githubusercontent.com/{REPOSITORY}/main/registry/registry.json"),
-        ]);
-        (
+        let mut cmd = curl(LIMIT, 12);
+        cmd.arg(format!(
+            "https://raw.githubusercontent.com/{REPOSITORY}/main/registry/registry.json"
+        ));
+        download(
             cmd,
+            LIMIT,
+            15,
             "无法读取公开索引，请检查网络和 main 分支。私有仓库请使用 GitHub CLI 检查。",
         )
-    };
+    }
+}
+
+fn fetch_asset(repo: &str, tag: &str, asset: &Asset, private: bool) -> Result<Vec<u8>, String> {
+    let limit = asset.size as usize;
+    if private {
+        let mut cmd = gh();
+        cmd.args([
+            "release",
+            "download",
+            tag,
+            "--repo",
+            &format!("github.com/{repo}"),
+            "--pattern",
+            &asset.name,
+            "--output",
+            "-",
+        ]);
+        download(
+            cmd,
+            limit,
+            60,
+            "GitHub CLI 下载失败，请检查仓库权限和发布包。",
+        )
+    } else {
+        let mut cmd = curl(limit, 55);
+        cmd.args([
+            "--location",
+            "--proto-redir",
+            "=https",
+            "--max-redirs",
+            "5",
+            &format!(
+                "https://github.com/{repo}/releases/download/{tag}/{}",
+                asset.name
+            ),
+        ]);
+        download(
+            cmd,
+            limit,
+            60,
+            "下载失败，请检查网络和发布包。私有仓库请选用 GitHub CLI。",
+        )
+    }
+}
+
+fn download(mut cmd: Command, limit: usize, seconds: u64, fail: &str) -> Result<Vec<u8>, String> {
     let file = tempfile::tempfile().map_err(|_| "无法创建索引临时文件")?;
     let sink = file.try_clone().map_err(|_| "无法写入索引")?;
     #[cfg(windows)]
@@ -99,22 +161,22 @@ fn fetch(mode: Mode) -> Result<Vec<u8>, String> {
             Ok(Some(status)) if status.success() => break,
             Ok(Some(_)) => return Err(fail.into()),
             Ok(None)
-                if start.elapsed() < Duration::from_secs(15)
-                    && file.metadata().is_ok_and(|m| m.len() <= LIMIT as u64) =>
+                if start.elapsed() < Duration::from_secs(seconds)
+                    && file.metadata().is_ok_and(|m| m.len() <= limit as u64) =>
             {
                 std::thread::sleep(Duration::from_millis(50))
             }
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err("索引请求超时或文件过大".into());
+                return Err("请求超时或文件过大".into());
             }
         }
     }
     use std::io::Seek;
     let mut file = file;
     file.rewind().map_err(|_| fail)?;
-    read_limited(file)
+    read_limited(file, limit)
 }
 
 fn save(path: &Path, data: &[u8]) -> std::io::Result<()> {
@@ -170,7 +232,7 @@ fn snapshot(
             .ok()
             .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
             .map(|t| t.as_secs());
-        match read_limited(file).and_then(|data| parse(&data)) {
+        match read_limited(file, LIMIT).and_then(|data| parse(&data)) {
             Ok(index) => {
                 return Ok(Snapshot {
                     source: "cache",
@@ -199,30 +261,120 @@ pub async fn host_store_catalog(
     mode: Mode,
 ) -> Result<Catalog, String> {
     let installed = registry.lock().map_err(|_| "插件状态不可用")?.installed();
-    let path = app
-        .path()
-        .app_cache_dir()
-        .ok()
-        .map(|p| p.join(format!("registry-v1-{}.json", env!("CARGO_PKG_VERSION"))));
+    let path = cache_path(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let snapshot = snapshot(path, (mode != Mode::Local).then_some(|| fetch(mode)))?;
-        let host = env!("CARGO_PKG_VERSION")
-            .parse()
-            .map_err(|_| "宿主版本无效")?;
+        let library = library(&app)?;
         Ok(Catalog {
             source: snapshot.source,
             checked_at: snapshot.checked_at,
             warning: snapshot.warning,
-            entries: snapshot
-                .index
-                .plugins
-                .into_iter()
-                .map(|p| p.listing(&installed, &host))
-                .collect(),
+            entries: library.listings(snapshot.index, &installed),
         })
     })
     .await
     .map_err(|_| "索引任务失败")?
+}
+
+fn cache_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_cache_dir()
+        .ok()
+        .map(|p| p.join(format!("registry-v1-{}.json", env!("CARGO_PKG_VERSION"))))
+}
+pub(crate) fn library(app: &AppHandle) -> Result<Library, String> {
+    let root = app
+        .path()
+        .app_data_dir()
+        .map_err(|_| "无法访问插件数据目录")?
+        .join("web-plugins");
+    Library::load(root, env!("CARGO_PKG_VERSION"))
+}
+
+// Serialize state changes without holding the built-in registry lock while downloading.
+static PACKAGE_JOB: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Operation {
+    Install,
+    Update,
+    Rollback,
+    Uninstall,
+    Enable,
+    Disable,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    action: Operation,
+    id: String,
+    installed_version: Option<String>,
+    target_version: Option<String>,
+    hash: Option<String>,
+    #[serde(default)]
+    private: bool,
+}
+
+#[tauri::command]
+pub async fn host_manage_package(app: AppHandle, request: Request) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _job = PACKAGE_JOB
+            .try_lock()
+            .map_err(|_| "其他插件操作正在进行，请稍后重试")?;
+        let mut library = library(&app)?;
+        let id = &request.id;
+        let current = library.record(id).map(|r| r.current.version.to_string());
+        if current != request.installed_version {
+            return Err("已安装版本发生变化，请刷新商店".into());
+        }
+        match request.action {
+            Operation::Install | Operation::Update => {
+                if current.is_some() != matches!(request.action, Operation::Update) {
+                    return Err("安装状态已改变".into());
+                }
+                let index =
+                    snapshot(cache_path(&app), None::<fn() -> Result<Vec<u8>, String>>)?.index;
+                let p = index
+                    .plugins
+                    .iter()
+                    .find(|p| &p.id == id)
+                    .ok_or("当前索引中没有此插件，请重新检查更新")?;
+                if Some(p.version.to_string()) != request.target_version {
+                    return Err("索引版本已变化，请刷新商店".into());
+                }
+                let release = p.release.as_ref().ok_or("内置插件随 Toolbox 更新")?;
+                library.install(
+                    p,
+                    request.hash.as_deref().ok_or("缺少安装包校验值")?,
+                    |asset| fetch_asset(&p.repository, &release.tag, asset, request.private),
+                )
+            }
+            Operation::Rollback => library.rollback(id),
+            Operation::Uninstall => library.uninstall(id),
+            Operation::Enable => library.configure(id, true),
+            Operation::Disable => library.configure(id, false),
+        }
+    })
+    .await
+    .map_err(|_| "插件操作未完成")?
+}
+
+#[tauri::command]
+pub async fn host_run_web_plugin(
+    app: AppHandle,
+    id: String,
+    version: String,
+    input: String,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let _job = PACKAGE_JOB
+            .try_lock()
+            .map_err(|_| "有插件任务正在进行，请稍后重试")?;
+        library(&app)?.run(&id, &version, &input)
+    })
+    .await
+    .map_err(|_| "插件执行异常")?
 }
 
 fn github_url(repository: &str, plugin: Option<&str>, tag: Option<&str>) -> Result<String, String> {

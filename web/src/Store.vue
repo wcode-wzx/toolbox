@@ -27,6 +27,9 @@ interface Listing {
   widgets:{id:string,name:string}[]
   release?:{tag:string, assets:{platform:string,arch:string,name:string,size:number,sha256:string}[]}
   installedVersion:string|null
+  previousVersion?:string
+  packageHash?:string
+  offlineOnly?:boolean
   update:boolean
   incompatibility:string|null
 }
@@ -49,18 +52,43 @@ const category=ref('')
 const detail=ref<HTMLDialogElement>()
 const selected=ref('')
 const actionError=ref('')
+const privateDownload=ref(false)
+const operationNames={install:'安装',update:'更新',rollback:'回滚',uninstall:'卸载'}
+type Operation=keyof typeof operationNames
+const confirm=ref<Operation>()
+const message=ref('')
+async function apply(){
+  const p=item.value
+  const action=confirm.value
+  if(!action||!p||store.packageJob)return
+  actionError.value=''
+  message.value=''
+  try {
+    await store.managePackage({action,id:p.id,installedVersion:p.installedVersion,targetVersion:p.version,
+      hash:p.packageHash,private:privateDownload.value})
+    confirm.value=undefined
+    message.value=p.name+' 已'+operationNames[action]
+    await load('local')
+  } catch(e){actionError.value=String(e)}
+}
+function ask(action:Operation){
+  actionError.value=''
+  message.value=''
+  confirm.value=action
+  nextTick(()=>detail.value?.querySelector<HTMLButtonElement>('.cancel-action')?.focus())
+}
 const local=computed(()=>new Map(store.plugins.map(p=>[p.id,p])))
 const installed=(id:string)=>local.value.get(id)
 const list=computed(()=>catalog.value?.entries ?? [])
 const categories=computed(()=>[...new Set(list.value.map(item=>item.category))])
 const tabs=computed(()=>[
   {name:'全部', count:list.value.length},
-  {name:'已内置', count:list.value.filter(p=>p.installedVersion).length},
+  {name:'已安装', count:list.value.filter(p=>p.installedVersion).length},
   {name:'有更新', count:list.value.filter(p=>p.update).length},
   {name:'社区', count:list.value.filter(p=>!p.official).length},
 ])
 const filtered=computed(()=>list.value.filter(p=>
-  (filter.value!=='已内置'||p.installedVersion) && (filter.value!=='有更新'||p.update) &&
+  (filter.value!=='已安装'||p.installedVersion) && (filter.value!=='有更新'||p.update) &&
   (filter.value!=='社区'||!p.official) && (!category.value||category.value===p.category) &&
   [p.name,p.description,p.id,p.category,p.repository].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())))
 const item=computed(()=>list.value.find(p=>p.id===selected.value))
@@ -71,11 +99,12 @@ function icon(id:string){
 }
 function reset(){filter.value='全部'; query.value=''; category.value=''}
 async function load(mode:Mode){
-  if(busy.value)return
+  if(busy.value||store.packageJob)return
   busy.value=true
   failure.value=''
   try {
     catalog.value=await host<Catalog>('store_catalog',{mode})
+    if(mode!=='local' && catalog.value.source==='github')privateDownload.value=mode==='private'
     if(!categories.value.includes(category.value)) category.value=''
     if(!item.value) detail.value?.close()
   } catch(e) {failure.value=String(e)}
@@ -83,6 +112,8 @@ async function load(mode:Mode){
 }
 onMounted(()=>load('local'))
 async function show(id:string){
+  confirm.value=undefined
+  message.value=''
   selected.value=id
   actionError.value=''
   await nextTick()
@@ -116,11 +147,12 @@ async function launch(){
           </p>
         </div>
         <div class="actions">
-          <button class="outline" :disabled="busy" title="通过已登录的 GitHub CLI 读取私有仓库" @click="load('private')"><Github/>CLI 检查</button>
-          <button class="primary" :disabled="busy" @click="load('public')"><RefreshCw :class="{spin:busy}"/>{{busy?'读取中…':'检查更新'}}</button>
+          <button class="outline" :disabled="busy || !!store.packageJob" title="通过已登录的 GitHub CLI 读取私有仓库" @click="load('private')"><Github/>CLI 检查</button>
+          <button class="primary" :disabled="busy || !!store.packageJob" @click="load('public')"><RefreshCw :class="{spin:busy}"/>{{busy?'读取中…':'检查更新'}}</button>
         </div>
       </header>
-      <p v-if="failure || catalog?.warning" role="alert" class="warning">{{failure || catalog?.warning}}</p>
+      <p v-if="message && !item" role="status" class="success">{{message}}</p>
+      <p v-if="failure || catalog?.warning"  role="alert" class="warning">{{failure || catalog?.warning}}</p>
       <div class="filters">
         <div class="tabs"><button v-for="t in tabs" :key="t.name" :aria-pressed="filter===t.name" @click="filter=t.name">
           {{t.name}}<small>{{t.count}}</small></button></div>
@@ -140,8 +172,8 @@ async function launch(){
           <p>{{p.description}}</p>
           <footer>
             <span class="badge" :class="{update:p.update,live:p.installedVersion&&!p.update&&!p.incompatibility}">
-              {{p.update?'有更新':p.incompatibility|| (p.installedVersion?'已内置':p.release?'已发布':'随主程序提供')}}</span>
-            <button class="launch expanded" :aria-label="p.name+' 详情'" @click="show(p.id)">详情<ChevronRight/></button>
+              {{p.update?'有更新':p.incompatibility|| (p.installedVersion?(p.runtime==='builtin'?'已内置':'已安装'):p.release?'已发布':'随主程序提供')}}</span>
+            <button class="launch expanded" :disabled="busy" :aria-label="p.name+' 详情'" @click="show(p.id)">详情<ChevronRight/></button>
           </footer>
         </article>
       </div>
@@ -150,19 +182,19 @@ async function launch(){
         <button v-if="catalog" class="outline" @click="reset">查看全部</button>
         <button v-else class="outline" @click="load('local')">重试</button>
       </div>
-      <p class="note">内置插件随 Toolbox 更新。商店提供版本检查和发布页链接，暂不安装外部插件。</p>
+      <p class="note">内置插件随 Toolbox 更新。独立 Web 工具可从发布包安装，更新后保留上一个版本。</p>
     </div>
-    <dialog ref="detail" aria-label="插件详情" @close="selected=''">
+    <dialog ref="detail" aria-label="插件详情" @cancel="e=>{if(store.packageJob)e.preventDefault()}" @close="selected='';confirm=undefined">
       <template v-if="item">
         <header :data-id="item.id">
           <span class="app-icon"><component :is="icon(item.id)"/></span>
           <div class="identity"><h2>{{item.name}}</h2><p>{{item.repository}} · {{item.official?'官方':'社区'}}</p></div>
-          <button aria-label="关闭" @click="detail?.close()"><X/></button>
+          <button aria-label="关闭" :disabled="!!store.packageJob" @click="detail?.close()"><X/></button>
         </header>
         <p>{{item.description}}</p>
         <dl>
-          <dt>本机版本</dt><dd>{{item.installedVersion||'未内置'}} <b v-if="item.update">有更新</b></dd>
-          <dt>索引版本</dt><dd>{{item.version}} · {{item.runtime==='builtin'?'随 Toolbox 更新':item.runtime}}</dd>
+          <dt>本机版本</dt><dd>{{item.installedVersion||'未安装'}} <b v-if="item.update">有更新</b></dd>
+          <dt>{{item.offlineOnly?'本地清单':'索引版本'}}</dt><dd>{{item.version}} · {{item.runtime==='builtin'?'随 Toolbox 更新':item.runtime}}</dd>
           <dt>兼容要求</dt><dd>Toolbox ≥ {{item.minHostVersion}} · API v{{item.apiVersion}}</dd>
           <dt>系统支持</dt><dd>{{item.platforms.map(os=>platforms[os]).join(' / ')}}</dd>
           <dt>小组件</dt><dd>{{item.widgets.map(w=>w.name).join('、')||'无'}}</dd>
@@ -177,12 +209,33 @@ async function launch(){
         <details v-if="item.release"><summary>发布包 · {{item.release.tag}}</summary>
           <p v-for="a in item.release.assets" :key="a.name">{{a.name}} · {{platforms[a.platform]}} / {{a.arch}} · {{a.size}} B<br>SHA-256 {{a.sha256}}</p>
         </details>
+        <p v-if="item.offlineOnly" class="warning">当前索引中没有此插件，可离线使用或管理已安装版本。</p>
+        <p v-if="message" role="status" class="success">{{message}}</p>
         <p v-if="actionError" role="alert" class="warning">{{actionError}}</p>
-        <footer>
+        <section v-if="confirm" class="approval">
+          <strong>{{operationNames[confirm]}} {{item.name}}</strong>
+          <p v-if="confirm==='uninstall'">将删除已安装的插件包、回滚版本和该工具的工作区草稿。</p>
+          <p v-else-if="confirm==='rollback'">从 v{{item.installedVersion}} 恢复至 v{{item.previousVersion}}，当前工作区草稿将关闭。</p>
+          <template v-else>
+            <p>{{item.repository}} · v{{item.version}} · WebAssembly</p>
+            <p>仅在本机处理输入文本，无法读取本机文件或访问网络。{{confirm==='update'?'更新将关闭此工具的工作区并保留上一个版本。':''}}</p>
+            <label><input type="checkbox" v-model="privateDownload" :disabled="!!store.packageJob"> 用 GitHub CLI 下载私有发布包</label>
+          </template>
+          <div class="actions">
+            <button class="cancel-action" :disabled="!!store.packageJob" @click="confirm=undefined;actionError=''">取消</button>
+            <button :class="confirm==='uninstall'?'danger':'primary'" :disabled="!!store.packageJob" @click="apply">
+              {{store.packageJob?'处理中…':'确认'+operationNames[confirm]}}</button>
+          </div>
+        </section>
+        <footer v-else>
           <button class="outline" @click="visit(item)"><Github/>查看源码</button>
-          <button v-if="item.release" class="primary" @click="visit(item,true)">查看发布页<ArrowUpRight/></button>
-          <button v-else-if="plugin?.available && ui(plugin)" class="primary"
+          <button v-if="item.release" class="outline" @click="visit(item,true)">查看发布页<ArrowUpRight/></button>
+          <button v-if="plugin?.external" class="remove" @click="ask('uninstall')">卸载</button>
+          <button v-if="item.previousVersion" class="outline" @click="ask('rollback')">回滚</button>
+          <button v-if="plugin?.available && ui(plugin)" class="primary"
             :disabled="store.busy || store.opening.has(plugin.id)" @click="launch">{{plugin.enabled?'打开插件':'启用并打开'}}</button>
+          <button v-if="item.packageHash && !item.incompatibility && (!item.installedVersion || item.update)"
+            class="primary" @click="ask(item.installedVersion?'update':'install')">{{item.installedVersion?'更新':'安装'}}</button>
         </footer>
       </template>
     </dialog>
@@ -219,6 +272,11 @@ dialog h3{gap:6px;font-size:14px}
 .permission:before{content:'•';margin-left:-15px;margin-right:10px;color:var(--accent)}
 .local,details{margin-top:12px;font-size:12px}
 summary{cursor:pointer}
-dialog footer{margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
+.approval{border-radius:10px;background:var(--canvas);margin-top:16px;padding:14px}
+.approval p,.approval label{margin:8px 0;display:block}
+.approval .actions{margin-top:16px}
+.success{color:var(--success);margin-top:12px}
+.remove{color:var(--danger)}
+dialog footer{flex-wrap:wrap;gap:8px;justify-content:flex-start;margin-top:20px;padding-top:16px;border-top:1px solid var(--border)}
 @media(prefers-reduced-motion:no-preference){.spin{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}}
 </style>

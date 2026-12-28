@@ -4,13 +4,13 @@ Toolbox 是一款基于 **Tauri 2、Rust 和 Vue 3** 的插件式桌面工具箱
 
 ## 整体架构
 
-Toolbox 采用桌面宿主与内置插件协作的方式。Rust 后端通过 Cargo Workspace 组织，Vue 前端按需加载各插件的页面和小组件。插件在编译时注册，共享同一个 WebView，目前仅支持可信的内置插件。
+Toolbox 采用桌面宿主与内置插件协作的方式。Rust 后端通过 Cargo Workspace 组织，Vue 前端按需加载各插件的页面和小组件。可信内置插件在编译时注册，共享同一个 WebView。独立 Web 文本工具使用宿主提供的界面，在 WebAssembly 沙箱内按需运行。
 
 | 模块 | 职责 |
 | --- | --- |
 | [桌面宿主](apps/desktop/src/) | 管理窗口和托盘，检查平台支持，负责插件启停、命令分发和退出协调。 |
 | [插件接口](crates/plugin-api/src/lib.rs) | 通过 `PluginManifest` 声明插件信息和支持平台，通过 `PluginRuntime` 统一启动、状态查询和关闭流程。 |
-| [插件商店](registry/README.md) | 在同一仓库维护官方和社区清单。商店按需读取 GitHub 索引，展示版本、兼容性、权限和发布包。 |
+| [插件商店](registry/README.md) | 在同一仓库维护官方和社区清单。商店按需读取 GitHub 索引，检查版本、兼容性和权限，管理 Web 工具的安装、更新、回滚和卸载。 |
 | [公共界面](web/src/) | 使用 Vue 3、TypeScript、Pinia 和 Vue Router 管理导航、主题、工作区缓存、任务中心和运行诊断。 |
 | [插件后端](plugins/) 与 [插件界面](web/plugins/) | 每个插件用相同的 ID 对应一个 Rust 包和一套 Vue 页面，自行管理业务逻辑、数据和后台任务。 |
 

@@ -14,6 +14,7 @@ export interface Plugin {
   description: string
   version: string
   entry: string | null
+  external?: boolean
   platforms: string[]
   capabilities: string[]
   background: boolean

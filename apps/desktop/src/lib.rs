@@ -5,6 +5,8 @@ pub mod registry;
 pub fn route(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
     let host: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
         marketplace::host_store_catalog,
+        marketplace::host_manage_package,
+        marketplace::host_run_web_plugin,
         marketplace::host_open_github,
         registry::host_list_plugins,
         registry::host_runtime_status,

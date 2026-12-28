@@ -22,6 +22,9 @@ fn main() {
     let app = tauri::Builder::default()
         .setup(move |app| {
             assert!(app.path().app_config_dir()?.starts_with(&home));
+            let packages = app.path().app_data_dir()?.join("web-plugins");
+            assert!(packages.starts_with(&home));
+            plugin_store::fixtures::seed(packages, env!("CARGO_PKG_VERSION"));
             desktop::setup(app)?;
             assert!(app.tray_by_id("toolbox").is_some());
             std::thread::spawn(|| {

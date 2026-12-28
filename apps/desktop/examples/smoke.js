@@ -23,6 +23,13 @@
     await wait(() => document.querySelector('.marketplace [data-id=proxygo] .launch'), '商店列表')
     document.querySelector('.rail a[href="#/"]').click()
     const button = await wait(() => document.querySelector('.dashboard .launch'), '返回首页')
+    const webId='sample.text'
+    const runWeb=version=>invoke('host_run_web_plugin',{id:webId,version,input:'a中文'})
+    if(await runWeb('1.1.0')!=='A中文') throw Error('Web 工具执行失败')
+    await invoke('host_manage_package',{request:{action:'rollback',id:webId,installedVersion:'1.1.0'}})
+    if(await runWeb('1.0.0')!=='a中文') throw Error('Web 工具回滚失败')
+    await invoke('host_manage_package',{request:{action:'uninstall',id:webId,installedVersion:'1.0.0'}})
+    await expectBlocked('host_run_web_plugin',{id:webId,version:'1.0.0',input:'test'})
     const statuses = []
     const unsubscribe = await window.__TAURI__.event.listen('host:status', e => statuses.push(e.payload))
     button.click()

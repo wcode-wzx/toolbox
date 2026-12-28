@@ -33,3 +33,6 @@ plugin-frameport = { path = "../../plugins/frameport", optional = true }
 
 [target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
 plugin-codex = { path = "../../plugins/codex", optional = true }
+
+[dev-dependencies]
+plugin-store = { path = "../../crates/plugin-store", features = ["test-fixtures"] }

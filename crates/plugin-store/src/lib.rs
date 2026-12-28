@@ -1,4 +1,8 @@
 //! Data-only registry. Parsing an index cannot register a plugin or grant permissions.
+#[cfg(any(test, feature = "test-fixtures"))]
+pub mod fixtures;
+pub mod packages;
+mod sandbox;
 use plugin_api::{permissions, Platform, PluginManifest};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -10,14 +14,14 @@ pub const LIMIT: usize = 1024 * 1024;
 pub const SCHEMA: u32 = 1;
 pub const API: u32 = 1;
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Registry {
     pub schema_version: u32,
     pub plugins: Vec<Manifest>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Manifest {
     pub schema_version: u32,
@@ -39,7 +43,7 @@ pub struct Manifest {
     pub release: Option<Release>,
 }
 
-#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Runtime {
     Builtin,
@@ -47,21 +51,21 @@ pub enum Runtime {
     Native,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Widget {
     pub id: String,
     pub name: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Release {
     pub tag: String,
     pub assets: Vec<Asset>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Asset {
     pub platform: Platform,
@@ -226,7 +230,10 @@ impl Registry {
 pub struct Listing {
     #[serde(flatten)]
     manifest: Manifest,
-    installed_version: Option<&'static str>,
+    installed_version: Option<String>,
+    previous_version: Option<String>,
+    package_hash: Option<String>,
+    offline_only: bool,
     update: bool,
     incompatibility: Option<String>,
     permissions: Vec<&'static str>,
@@ -240,21 +247,7 @@ impl Manifest {
         let update = installed_version
             .and_then(|v| Version::parse(v).ok())
             .is_some_and(|v| self.version.cmp_precedence(&v).is_gt());
-        let incompatibility = if !self.platforms.contains(&Platform::current()) {
-            Some("不支持当前系统".into())
-        } else if self.api_version != API {
-            Some(format!("需要插件 API v{}", self.api_version))
-        } else if &self.min_host_version > host {
-            Some(format!("需要 Toolbox {}", self.min_host_version))
-        } else if self.release.as_ref().is_some_and(|r| {
-            !r.assets
-                .iter()
-                .any(|a| a.platform == Platform::current() && a.arch == std::env::consts::ARCH)
-        }) {
-            Some("不支持当前处理器".into())
-        } else {
-            None
-        };
+        let incompatibility = self.incompatibility(host);
         let permissions = self
             .capabilities
             .iter()
@@ -268,12 +261,52 @@ impl Manifest {
             .collect();
         Listing {
             manifest: self,
-            installed_version,
+            installed_version: installed_version.map(str::to_owned),
+            previous_version: None,
+            package_hash: None,
+            offline_only: false,
             update,
             incompatibility,
             permissions,
             added_permissions,
         }
+    }
+
+    fn incompatibility(&self, host: &Version) -> Option<String> {
+        if !self.platforms.contains(&Platform::current()) {
+            Some("不支持当前系统".into())
+        } else if self.api_version != API {
+            Some(format!("需要插件 API v{}", self.api_version))
+        } else if &self.min_host_version > host {
+            Some(format!("需要 Toolbox {}", self.min_host_version))
+        } else if self.release.as_ref().is_some_and(|r| {
+            !r.assets
+                .iter()
+                .any(|a| a.platform == Platform::current() && a.arch == std::env::consts::ARCH)
+        }) {
+            Some("不支持当前处理器".into())
+        } else if self.runtime == Runtime::Native {
+            Some("暂不支持安装外部原生插件".into())
+        } else if self.runtime == Runtime::Web
+            && (!self.capabilities.is_empty() || self.background || !self.widgets.is_empty())
+        {
+            Some("当前 Web 沙箱仅支持无权限、无后台任务和小组件的工具".into())
+        } else if self
+            .target_asset()
+            .is_some_and(|a| a.size > packages::MAX_PACKAGE as u64)
+        {
+            Some("安装包超过大小限制".into())
+        } else {
+            None
+        }
+    }
+
+    fn target_asset(&self) -> Option<&Asset> {
+        self.release
+            .as_ref()?
+            .assets
+            .iter()
+            .find(|a| a.platform == Platform::current() && a.arch == std::env::consts::ARCH)
     }
 }
 
