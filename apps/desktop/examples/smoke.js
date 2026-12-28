@@ -16,9 +16,13 @@
     const button = await wait(() => document.querySelector('.launch'), '首页')
     await wait(() => document.querySelector('.rail img.logo')?.naturalWidth > 0, 'Toolbox 图标')
     await expectBlocked('proxygo_list_hosts')
+    const statuses = []
+    const unsubscribe = await window.__TAURI__.event.listen('host:status', e => statuses.push(e.payload))
     button.click()
     const root = await wait(() => document.querySelector('.proxygo-workspace'), 'ProxyGo')
     await wait(() => root.querySelector('#last-refresh')?.textContent.includes('刚刚同步'), '主机同步')
+    await wait(() => statuses.some(s => s.proxygo?.state === 'idle'), '插件启动事件')
+    if ((await invoke('host_runtime_status')).proxygo?.state !== 'idle') throw Error('状态快照无效')
     await invoke('smoke_close')
     await wait(() => !document.hidden, '托盘重新打开')
     const summary = await invoke('proxygo_overview')
@@ -33,6 +37,8 @@
     await Promise.resolve()
     root.querySelector('#save-host').click()
     await wait(() => root.querySelector('.host-item'), '保存测试主机')
+    const light = await invoke('proxygo_host_states',{detailed:false})
+    if (light.length!==1 || !light[0].id || light[0].host || light[0].traffic) throw Error('轻量主机状态无效')
     const snapshot = await invoke('proxygo_overview')
     if (snapshot.hosts !== 1 || snapshot.connected !== 0 || JSON.stringify(snapshot).includes('example.invalid')) {
       throw Error('小组件摘要错误')
@@ -41,6 +47,8 @@
     await wait(() => document.querySelector('.home'), '返回首页')
     await invoke('host_configure_plugin', {id, enabled:false, startup:false})
     await expectBlocked('proxygo_list_hosts')
+    await wait(() => statuses.length>1 && !statuses.at(-1).proxygo, '插件停止事件')
+    unsubscribe()
     const read = {request:{action:'read'}}
     await expectBlocked('health_action',read)
     await expectBlocked('health_overview')
@@ -53,14 +61,17 @@
     await invoke('host_configure_plugin',{id:'health',enabled:false,startup:false})
     await expectBlocked('health_action',read)
     await expectBlocked('health_overview')
-    if (!Array.isArray((await invoke('cache_scan')).targets)) throw Error('缓存扫描结果无效')
+    const scan = await invoke('cache_scan')
+    if (!scan.scan_id || !Array.isArray(scan.targets)) throw Error('缓存扫描结果无效')
     try {
-      await invoke('cache_clean',{request:{ids:[]}})
+      await invoke('cache_clean',{request:{scan_id:scan.scan_id,ids:[]}})
       throw Error('未拦截空清理请求')
     } catch (e) {
       if (!String(e).includes('请先选择缓存项目')) throw e
     }
+    await expectBlocked('cache_clean',{request:{scan_id:0,ids:['smoke-invalid']}})
     await invoke('host_configure_plugin',{id:'cache',enabled:false,startup:false})
+    await expectBlocked('cache_cancel')
     await expectBlocked('cache_scan')
     await invoke('host_configure_plugin', {id, enabled:true, startup:false})
     await invoke('host_open_plugin', {id})

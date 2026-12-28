@@ -1,6 +1,7 @@
+import {runtime} from '../../src/activity'
 import {computed, onActivated, onDeactivated, reactive, ref, shallowRef, watch} from 'vue'
 import {action, pending, type Profile, type Status, type CameraInfo} from './api'
-import {identity, missing, type Album, type Photo, type Mark} from './photos'
+import {groupPhotos, identity, missing, type Album, type Photo, type Mark} from './photos'
 
 export type Page = 'connect'|'local'|'card'|'tasks'|'settings'
 
@@ -20,6 +21,7 @@ export function useSession(visible:()=>boolean) {
   const cache = ref<number>()
   const rows = shallowRef<Photo[]>([])
   const local = ref(false)
+  const pictures = computed(()=>groupPhotos(rows.value,local.value))
   const remaining = ref(0)
   const review = shallowRef(new Set<string>())
   const selection = ref(new Set<string>())
@@ -54,6 +56,7 @@ export function useSession(visible:()=>boolean) {
     const next=await action<Status>('status')
     if (ticket!==revision) return
     status.value=next
+    if (previous?.browsing && !next.browsing && next.info?.legacy && page.value==='card' && !busy.value) leaveGallery()
     if (previous?.info && !next.info && next.error) {
       paused=!previous.auto
       recovering=true
@@ -92,6 +95,15 @@ export function useSession(visible:()=>boolean) {
         review.value=new Set([...review.value].filter(id=>unsaved.has(id)))
       }
       await refresh()
+    }
+    // A later page can add the JPEG cover to an already-selected RAW.
+    if (selection.value.size) {
+      for (const p of pictures.value) {
+        if (p.parts.length<2) continue
+        for (const f of p.parts) {
+          if (f.id!==p.id && selection.value.delete(identity(f))) selection.value.add(identity(p))
+        }
+      }
     }
   }
   async function navigate(dest:Page) {
@@ -223,22 +235,28 @@ export function useSession(visible:()=>boolean) {
     hint.value=count ? '已导入 '+count+' 条选片标记。' : '没有找到可新增的独立版选片标记。'
   })
 
-  // A legacy body locks the physical shutter while browsing the card.
-  // Leave card mode when this workspace is hidden, once pending I/O settles.
-  watch([active,busy,transferring,()=>status.value?.browsing],([on,working,jobActive,browsing])=>{
-    if (on || working || jobActive || !browsing || error.value) return
-    run('正在恢复拍摄',async()=>{
+  function leaveGallery() {
+    page.value='local'
+    local.value=true
+    selection.value.clear()
+    rows.value=[]
+    remaining.value=0
+    dirty=true
+  }
+  // An unrelated error (e.g. saving a rating) must never keep the shutter locked.
+  // Attempt once per hidden interval so a failed resume cannot loop on busy changes.
+  let attemptedResume=false
+  watch([active,busy,transferring,()=>status.value?.browsing],async([on,working,jobActive,browsing])=>{
+    if(on || !browsing){attemptedResume=false;return}
+    if(working || jobActive || attemptedResume)return
+    attemptedResume=true
+    busy.value='正在恢复拍摄'
+    try {
       await action('resume')
+      if(page.value==='card') leaveGallery()
       await refresh()
-      if (page.value==='card') {
-        page.value='local'
-        local.value=true
-        selection.value.clear()
-        rows.value=[]
-        remaining.value=0
-        dirty=true
-      }
-    })
+    } catch(e) {error.value='恢复拍摄失败，请重试或重新连接相机。'+String(e)}
+    finally {busy.value=''}
   })
   let polling=false
   async function poll() {
@@ -266,15 +284,25 @@ export function useSession(visible:()=>boolean) {
     } catch(e) { error.value=String(e) }
     finally { polling=false }
   }
+  // Throttle progress bursts without delaying the final refresh indefinitely.
+  watch(active,(on,_,cleanup)=>{
+    if (!on) return
+    let timer:number | undefined
+    const stop=watch(()=>runtime.frameport,()=>{
+      if (timer!==undefined) return
+      timer=window.setTimeout(()=>{timer=undefined;poll()},250)
+    })
+    cleanup(()=>{stop();clearTimeout(timer)})
+  },{immediate:true})
   const idle=computed(()=>!!status.value && !info.value && !transferring.value && !retryAt.value && !status.value.busy)
   watch([active,idle],([on,quiet],previous,cleanup)=>{
     if (!on) return
     if (!previous[0]) poll()
-    const timer=window.setInterval(poll,quiet?5000:800)
+    const timer=window.setInterval(poll,quiet?30000:1000)
     cleanup(()=>clearInterval(timer))
   },{immediate:true})
 
-  return reactive({active,page,status,info,job,transferring,busy,error,hint,cache,rows,local,remaining,review,selection,
+  return reactive({active,page,status,info,job,transferring,busy,error,hint,cache,rows,pictures,local,remaining,review,selection,
     login,candidates,saved,autoConnect,preload,attempting,retryAt,go,reload,discover,connect,disconnect,stopRetry,retryNow,
     importReviews,loadProfile:()=>run('正在读取钥匙串',profile),command})
 }

@@ -1,5 +1,5 @@
 import {computed,onActivated,onDeactivated,onMounted,reactive,ref,shallowRef,watch} from 'vue'
-import {action,type Data,type Model,type Progress} from './api'
+import {action,type Client,type Data,type Model,type Progress} from './api'
 export type Page='accounts'|'originals'|'workspaces'|'settings'
 export type Tab='list'|'restore'|'history'|'diagnostics'
 export function useSession(visible:()=>boolean) {
@@ -8,6 +8,15 @@ export function useSession(visible:()=>boolean) {
   onDeactivated(()=>mounted.value=false)
   const page=ref<Page>('accounts'),tab=ref<Tab>('list')
   const model=shallowRef<Model>()
+  const needsRefresh=ref(false)
+  const clientDraft=ref<Client>()
+  const clientDirty=computed(()=>{
+    const draft=clientDraft.value, saved=model.value?.client
+    return !!draft && !!saved && (draft.path!==saved.path || draft.auto_start!==saved.auto_start || draft.offer_quit!==saved.offer_quit)
+  })
+  function discardClientDraft(){
+    if(model.value) clientDraft.value={...model.value.client}
+  }
   const busy=ref(''),error=ref(''),message=ref(''),progress=ref<Progress>()
   const login=computed(()=>['add','login'].includes(busy.value))
   const payload=(data:Data={})=>({...data,revision:model.value?.revision})
@@ -17,9 +26,14 @@ export function useSession(visible:()=>boolean) {
     message.value=error.value=''
     try {
       const next=await action<Model>(op,payload(data))
+      const previous=model.value
+      const reset=!clientDirty.value || previous?.workspace.id!==next.workspace.id ||
+        previous?.demo!==next.demo || (op==='client' && !next.failure)
       model.value=next
+      if(reset)discardClientDraft()
       error.value=next.failure || ''
       message.value=next.message || ''
+      if(op==='scan' && !next.failure)needsRefresh.value=true
       if (['demo','local','select','paths'].includes(op) && !next.failure) {
         page.value='accounts'
         tab.value='list'
@@ -61,9 +75,13 @@ export function useSession(visible:()=>boolean) {
     window.addEventListener('keydown',key)
     cleanup(()=>window.removeEventListener('keydown',key))
   },{immediate:true})
-  onMounted(async()=>{
-    if (await run('scan') && model.value?.ready && !model.value.demo && !model.value.queried && active.value) await refresh()
+  // Consume the initial refresh once, even if the scan finishes while hidden.
+  watch([needsRefresh,active,busy],([needed,on,working])=>{
+    if(!needed || !on || working)return
+    needsRefresh.value=false
+    if(model.value?.ready && !model.value.demo && !model.value.queried) refresh()
   })
-  return reactive({page,tab,active,model,busy,login,error,message,progress,run,navigate,control,refresh,payload})
+  onMounted(()=>run('scan'))
+  return reactive({page,tab,active,model,clientDraft,clientDirty,discardClientDraft,busy,login,error,message,progress,run,navigate,control,refresh,payload})
 }
 export type Session=ReturnType<typeof useSession>

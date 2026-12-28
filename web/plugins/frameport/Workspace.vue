@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {useTask} from '../../src/activity'
 import {ref} from 'vue'
 import {Camera, Images, HardDrive, ArrowDownUp, Settings2, Wifi, Network, Search, KeyRound, Play, Pause, X, FolderOpen, RefreshCw, Unplug, Aperture, Trash2, CheckCircle2} from 'lucide-vue-next'
 import {bytes, phases} from './api'
@@ -8,6 +9,7 @@ import './style.css'
 
 const props=defineProps<{active:boolean}>()
 const c=useSession(()=>props.active)
+useTask('frameport',()=>c.busy ? {label:c.busy} : undefined)
 const forget=ref<HTMLDialogElement>()
 const menu=[
   {id:'local', name:'本地图库', icon:HardDrive},

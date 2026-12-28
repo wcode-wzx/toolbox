@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useSleeping} from '../../src/activity'
+const sleeping = useSleeping()
 import {computed,ref} from 'vue'
 import {ArrowDown,ArrowUp,ChevronRight,Copy,Container,Ellipsis,Settings2,Terminal,Monitor,Network,Plug,Search,Server,Unplug,X} from 'lucide-vue-next'
 import {api,bytes,environment,running,session,states,type Entry} from './session'
@@ -64,7 +66,7 @@ async function stopAll(){
   </div>
   <div v-else-if="!list.length" class="empty"><h3>没有匹配的主机</h3><button @click="filter=query=''">清空筛选</button></div>
   <div :class="{'pg-hosts':!monitor}">
-    <article v-for="item in list" :key="item.host.id" class="pg-panel host-item">
+    <article v-for="item in sleeping ? [] : list" :key="item.host.id" class="pg-panel host-item">
       <header>
         <button class="pg-link info" :disabled="!!s.busy" @click="s.go('operations',item.host.id)">
           <span class="pg-icon"><Server/></span>

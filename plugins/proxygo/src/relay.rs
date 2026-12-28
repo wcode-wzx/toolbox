@@ -89,6 +89,15 @@ impl Traffic {
         }
     }
 
+    pub fn rates(&self) -> (u64, u64) {
+        self.rates
+            .lock()
+            .unwrap()
+            .samples
+            .back()
+            .map_or((0, 0), |s| (s.up, s.down))
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         let rates = self.rates.lock().unwrap();
         let latest = rates.samples.back();

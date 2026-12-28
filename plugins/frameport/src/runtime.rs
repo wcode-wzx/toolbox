@@ -26,9 +26,34 @@ struct Frameport {
     worker: Option<JoinHandle<()>>,
 }
 
+impl App {
+    fn wake_worker(&self) {
+        if let Some(tx) = self.wake.lock().unwrap().as_ref() {
+            let _ = tx.try_send(());
+        }
+        self.signal.notify();
+    }
+}
+
 pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
-    let state = Arc::new(App::default());
+    let state = Arc::new(App {
+        signal: app.state::<plugin_api::StatusSignal>().inner().clone(),
+        ..App::default()
+    });
     app.manage(state.clone());
+    // A hidden WebView can suspend before sending its visibility callback.
+    // Run the fallback under the camera worker's operations lock, never on the UI thread.
+    if let Some(window) = app.get_webview_window("main") {
+        let camera = Arc::downgrade(&state);
+        window.on_window_event(move |event| {
+            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
+                if let Some(state) = camera.upgrade() {
+                    state.resume_requested.store(true, Ordering::Release);
+                    state.wake_worker();
+                }
+            }
+        });
+    }
     Box::new(Frameport {
         state,
         worker: None,
@@ -41,7 +66,9 @@ impl PluginRuntime for Frameport {
             return Ok(());
         }
         let state = self.state.clone();
+        state.resume_requested.store(false, Ordering::Release);
         state.active.store(true, Ordering::Release);
+        let (wake, rx) = std::sync::mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("frameport-camera".into())
             .spawn(move || {
@@ -55,12 +82,16 @@ impl PluginRuntime for Frameport {
                         }
                         if Instant::now() >= next_capture {
                             let delay = match state.tick() {
-                                Ok(true) => 40,
+                                Ok(true) => {
+                                    state.signal.notify();
+                                    40
+                                }
                                 Ok(false) => 850,
                                 Err(e) => {
                                     let mut s = state.status.lock().unwrap();
                                     s.busy = false;
                                     s.auto = false;
+                                    state.signal.notify();
                                     if s.info.is_some() {
                                         s.error = format!("同步已暂停，请核对存储卡并补下载。{e}");
                                     }
@@ -69,21 +100,44 @@ impl PluginRuntime for Frameport {
                             };
                             next_capture = Instant::now() + Duration::from_millis(delay);
                         }
-                        if state.has_job() {
+                        let had_job = state.has_job();
+                        if had_job {
                             work = state.advance();
-                            // A legacy camera cannot shoot during card access.
-                            // A hidden WebView may never poll for completion.
-                            if !state.has_job() && state.status.lock().unwrap().browsing {
-                                if let Err(e) = state.dispatch("resume", Value::Null) {
-                                    state.status.lock().unwrap().error = e.to_string();
-                                }
+                            state.signal.notify();
+                        }
+                        let hidden = state.resume_requested.swap(false, Ordering::AcqRel);
+                        if (had_job || hidden)
+                            && !state.has_job()
+                            && state.status.lock().unwrap().browsing
+                        {
+                            state.signal.notify();
+                            if let Err(e) = state.dispatch("resume", Value::Null) {
+                                state.status.lock().unwrap().error = e.to_string();
                             }
                         }
                     }
-                    thread::park_timeout(Duration::from_millis(if work { 10 } else { 180 }));
+                    let syncing = {
+                        let s = state.status.lock().unwrap();
+                        s.auto && !s.browsing
+                    };
+                    if work || syncing {
+                        let delay = if work {
+                            Duration::from_millis(10)
+                        } else {
+                            next_capture.saturating_duration_since(Instant::now())
+                        };
+                        if let Err(std::sync::mpsc::RecvTimeoutError::Disconnected) =
+                            rx.recv_timeout(delay)
+                        {
+                            break;
+                        }
+                    } else if rx.recv().is_err() {
+                        break;
+                    }
                 }
             })
             .map_err(|e| e.to_string())?;
+        *self.state.wake.lock().unwrap() = Some(wake);
         self.worker = Some(worker);
         Ok(())
     }
@@ -125,7 +179,7 @@ impl PluginRuntime for Frameport {
     fn shutdown(&mut self) {
         self.state.active.store(false, Ordering::Release);
         if let Some(worker) = self.worker.take() {
-            worker.thread().unpark();
+            self.state.wake.lock().unwrap().take();
             let _ = worker.join();
         }
         let _guard = self.state.operations.lock().unwrap();
@@ -139,7 +193,26 @@ impl PluginRuntime for Frameport {
 async fn action(state: State<'_, Arc<App>>, op: String, data: Value) -> Result<Value, String> {
     let state = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        state.request(&op, data).map_err(|e| e.to_string())
+        let result = state.request(&op, data).map_err(|e| e.to_string());
+        if matches!(
+            op.as_str(),
+            "demo"
+                | "connect"
+                | "disconnect"
+                | "sync"
+                | "list"
+                | "more"
+                | "resume"
+                | "enqueue"
+                | "pause"
+                | "continue"
+                | "cancel"
+                | "simulate"
+        ) || (result.is_err() && op != "status")
+        {
+            state.wake_worker();
+        }
+        result
     })
     .await
     .map_err(|_| "相机任务异常中断".to_owned())?

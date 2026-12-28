@@ -174,6 +174,9 @@ struct Status {
 #[derive(Default)]
 struct App {
     active: AtomicBool,
+    resume_requested: AtomicBool,
+    wake: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
+    signal: plugin_api::StatusSignal,
     operations: Mutex<()>,
     job: Mutex<Option<transfer::Job>>,
     camera: Mutex<Option<Bridge>>,
@@ -230,6 +233,7 @@ impl App {
                 return Ok(false);
             }
             self.status.lock().unwrap().busy = true;
+            self.signal.notify();
             let id = transfer(c, &self.folder()?, None)?;
             let mut status = self.status.lock().unwrap();
             status.busy = false;

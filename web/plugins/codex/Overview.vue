@@ -1,7 +1,7 @@
 <script lang="ts">
 import {createWidgetSource} from '../../src/widgetSource'
 import {action,type Summary} from './api'
-const useSummary=createWidgetSource(()=>action<Summary|null>('overview'), 5000)
+const useSummary=createWidgetSource('codex',()=>action<Summary|null>('overview'), 30000)
 </script>
 <script setup lang="ts">
 const props=defineProps<{started:boolean, visible:boolean}>()

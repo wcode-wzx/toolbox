@@ -30,7 +30,9 @@ async function fixture(page:Page, legacy=false) {
         case 'library': return []
         case 'list': state.browsing=legacy; return legacy?{items:rows.slice(0,4),remaining:5,total:9}:rows.slice()
         case 'more': return {items:rows.slice(4),remaining:0,total:9}
-        case 'resume': state.browsing=false; return
+        case 'resume':
+          if((window as any).failResume)throw Error('模拟恢复失败')
+          state.browsing=false; return
         case 'thumb': return images[Number(data.id)] || 'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="960" height="640"><rect width="960" height="640" fill="#286e77"/></svg>')
         case 'prefetch': return
         case 'enqueue': state.job={completed:0,total:data.ids.length,phase:'running',send:data.send,current:'DSC0007.JPG'}; return
@@ -155,4 +157,55 @@ test('idle camera polling slows down and reactivation refreshes immediately',asy
   await expect(page.locator('.home')).toBeVisible()
   await page.getByRole('link',{name:'Frameport'}).click()
   await expect.poll(reads).toBe(2)
+})
+
+test('refresh preserves a paired RAW and JPEG selection alongside single photos',async({page})=>{
+  await fixture(page)
+  await click(page,'体验演示相机')
+  await page.locator('.fp-photo').first().click()
+  await page.locator('.fp-photo').nth(1).click()
+  await click(page,'刷新')
+  await expect.poll(async()=>(await calls(page)).filter((x:any)=>x.op==='list').length).toBe(2)
+  await expect(page.getByText(/已选 2 张/)).toContainText('3 个文件')
+  await page.getByLabel('传输格式').selectOption('RAW')
+  await click(page,'下载')
+  await expect.poll(async()=>(await calls(page)).find((x:any)=>x.op==='enqueue')?.data.ids).toEqual(['raw'])
+})
+
+test('a failed rating write cannot keep the legacy shutter locked on hide',async({page})=>{
+  await fixture(page,true)
+  await click(page,'体验演示相机')
+  await click(page,'相机照片')
+  await expect(page.getByText('返回拍摄')).toBeVisible()
+  await page.evaluate(()=>{
+    const old=Storage.prototype.setItem
+    Storage.prototype.setItem=function(key,value){
+      if(key.startsWith('frameport.review.'))throw Error('quota')
+      old.call(this,key,value)
+    }
+  })
+  await page.keyboard.press('p')
+  await expect(page.getByText(/选片标记保存失败/)).toBeVisible()
+  await page.getByRole('link',{name:'首页'}).click()
+  await expect.poll(async()=>(await calls(page)).filter((x:any)=>x.op==='resume').length).toBe(1)
+  await page.getByRole('link',{name:'Frameport'}).click()
+  await expect(page.getByRole('heading',{name:/本地图库/})).toBeVisible()
+})
+
+test('failed legacy resume waits for an explicit retry instead of looping',async({page})=>{
+  await fixture(page,true)
+  await click(page,'体验演示相机')
+  await click(page,'相机照片')
+  await expect(page.getByText('返回拍摄')).toBeVisible()
+  await page.evaluate(()=>{(window as any).failResume=true})
+  await page.getByRole('link',{name:'首页'}).click()
+  const attempts=async()=>(await calls(page)).filter((x:any)=>x.op==='resume').length
+  await expect.poll(attempts).toBe(1)
+  await page.getByRole('link',{name:'Frameport'}).click()
+  await expect(page.getByText(/模拟恢复失败/)).toBeVisible()
+  expect(await attempts()).toBe(1)
+  await page.evaluate(()=>{(window as any).failResume=false})
+  await click(page,'返回拍摄')
+  await expect(page.getByRole('heading',{name:/本地图库/})).toBeVisible()
+  expect(await attempts()).toBe(2)
 })

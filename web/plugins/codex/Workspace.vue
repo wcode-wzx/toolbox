@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import {useTask} from '../../src/activity'
+import Notice from '../../src/Notice.vue'
 import {computed,ref} from 'vue'
-import {Users,Plus,ContactRound,FolderKanban,Settings2,SquareTerminal,RefreshCw,ChevronRight,FlaskConical,ShieldAlert,Check,X,LoaderCircle} from 'lucide-vue-next'
+import {Users,Plus,ContactRound,FolderKanban,Settings2,SquareTerminal,RefreshCw,ChevronRight,FlaskConical,ShieldAlert,Check,LoaderCircle} from 'lucide-vue-next'
 import {useSession} from './session'
 import Accounts from './Accounts.vue'
 import OriginalAccounts from './OriginalAccounts.vue'
@@ -10,6 +12,10 @@ import './style.css'
 
 const props=defineProps<{active:boolean}>()
 const s=useSession(()=>props.active)
+useTask('codex',()=>s.busy ? {
+  label:s.login?'正在登录':s.busy==='switch'?'切换账号':s.busy==='refresh'?'刷新额度':'处理账号数据',
+  cancel:s.login || s.progress?.switch?.canCancel ? ()=>s.control('cancel') : undefined
+}:undefined)
 const menu=[
   {id:'accounts',name:'账号管理',icon:Users},
   {id:'originals',name:'原始账号',icon:ContactRound},
@@ -29,6 +35,7 @@ const step=computed(()=>s.progress?.switch)
       <button v-for="item in menu" :key="item.id" :class="{separated:item.id==='settings'}" :aria-current="s.page===item.id?'page':undefined"
         @click="s.navigate(item.id)"><component :is="item.icon"/>{{item.name}}
         <small v-if="item.id==='accounts'">{{m?.cards.length}}</small>
+        <small v-if="item.id==='settings' && s.clientDirty" aria-hidden="true" title="有未保存的修改">●</small>
         <ShieldAlert v-if="item.id==='workspaces' && m?.pending" class="error"/>
       </button>
       <div v-if="m" class="cx-location">
@@ -52,9 +59,9 @@ const step=computed(()=>s.progress?.switch)
             <button class="primary" v-if="m && !m.demo && s.page==='originals'" :disabled="!!s.busy" @click="originals?.open()"><Plus/>新增原始账号</button>
           </div>
         </header>
-        <div v-if="s.error || s.message" class="cx-notice" :class="{error:s.error}" role="status">
-          <Check v-if="!s.error"/><span>{{s.error || s.message}}</span><button aria-label="关闭提示" @click="s.error=s.message=''"><X/></button>
-        </div>
+        <Notice v-if="s.error || s.message" class="cx-notice" :error="!!s.error" @close="s.error=s.message=''">
+          <Check v-if="!s.error"/><span>{{s.error || s.message}}</span>
+        </Notice>
         <template v-if="m">
           <div v-if="m.pending || m.conflict" class="cx-notice warn"><ShieldAlert/>
             <span>{{m.pending?'工作区有未完成的操作，请核对备份并回滚。':'JSON 与 SQLite 的当前账号不一致，目录恢复已暂停。'}}</span>

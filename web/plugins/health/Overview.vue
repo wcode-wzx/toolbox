@@ -9,8 +9,8 @@ interface Overview {
 }
 
 const api=createApi('health')
-const useSummary=createWidgetSource(()=>api<Overview>('overview'),
-  next=>next.running ? 1500 : next.minutes ? 5000 : 0)
+const useSummary=createWidgetSource('health',()=>api<Overview>('overview'),
+  next=>next.running ? 3000 : next.minutes ? 30000 : 0)
 </script>
 <script setup lang="ts">
 const props=defineProps<{started:boolean, visible:boolean}>()

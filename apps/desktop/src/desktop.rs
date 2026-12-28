@@ -4,7 +4,7 @@ use std::{sync::Mutex, time::Duration};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, WindowEvent,
+    AppHandle, Emitter, Manager, WindowEvent,
 };
 use tauri_plugin_autostart::ManagerExt;
 
@@ -31,12 +31,18 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     }
 }
 
-fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+type TrayRows = (Vec<MenuItem<tauri::Wry>>, Vec<String>);
+
+fn create_tray(app: &AppHandle) -> tauri::Result<TrayRows> {
     let menu = Menu::new(app)?;
     let show = MenuItem::with_id(app, "show-main", "打开 Toolbox", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit-app", "退出 Toolbox", true, None::<&str>)?;
     menu.append(&show)?;
-    let mut previous = app.state::<Shared>().lock().unwrap().tray_labels();
+    let previous = {
+        let registry = app.state::<Shared>();
+        let registry = registry.lock().unwrap();
+        registry.tray_labels(&registry.statuses())
+    };
     let mut rows = Vec::new();
     for label in &previous {
         let item = MenuItem::new(app, label, false, None::<&str>)?;
@@ -55,9 +61,19 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
-    let handle = app.clone();
+    Ok((rows, previous))
+}
+
+// Keep publishing even when tray creation failed. Never call the UI with a registry lock.
+fn publish(handle: AppHandle, (rows, mut previous): TrayRows, rx: std::sync::mpsc::Receiver<()>) {
+    let mut last = std::collections::BTreeMap::new();
     std::thread::spawn(move || loop {
-        std::thread::sleep(Duration::from_secs(1));
+        match rx.recv_timeout(Duration::from_secs(60)) {
+            Ok(()) => std::thread::sleep(Duration::from_millis(60)),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => (),
+            Err(_) => break,
+        }
+        let _ = rx.try_recv();
         let Some(shared) = handle.try_state::<Shared>() else {
             break;
         };
@@ -65,18 +81,23 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         if registry.is_exiting() {
             break;
         }
-        let labels = registry.tray_labels();
+        let statuses = registry.statuses();
+        let labels = registry.tray_labels(&statuses);
         drop(registry);
+        if statuses != last && handle.emit("host:status", &statuses).is_ok() {
+            last = statuses;
+        }
         for ((row, old), label) in rows.iter().zip(&mut previous).zip(labels) {
             if label != *old && row.set_text(&label).is_ok() {
                 *old = label;
             }
         }
     });
-    Ok(())
 }
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let (signal, rx) = plugin_api::StatusSignal::channel();
+    app.manage(signal);
     let mut registry = Registry::load(app.path().app_config_dir()?.join("plugins.json"));
     let ready = registry.startup(app.handle());
     app.manage(Mutex::new(registry));
@@ -84,6 +105,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     if tray.is_err() || !ready || !std::env::args().any(|arg| arg == "--autostart") {
         show_main(app.handle());
     }
+    publish(app.handle().clone(), tray.unwrap_or_default(), rx);
     Ok(())
 }
 

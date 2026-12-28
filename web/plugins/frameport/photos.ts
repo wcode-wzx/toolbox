@@ -8,7 +8,11 @@ export const formats = ['RAW','JPEG','HEIF']
 export const format = (p:Photo) => /\.arw$/i.test(p.name) ? 'RAW' : /\.jpe?g$/i.test(p.name) ? 'JPEG' : 'HEIF'
 export const reviewKey = (p:Photo) => JSON.stringify([p.parent || 0, p.taken, p.name.replace(/\.[^.]+$/,'').toUpperCase()])
 export const signature = (p:Photo) => JSON.stringify([p.taken.slice(0,10),p.name,p.size])
-export const identity = (p:Photo) => JSON.stringify([p.id,p.taken,p.name,p.size])
+// Card size is the sum of all files. Its key must use the actual cover file.
+export function identity(p:Photo|Picture) {
+  const file='parts' in p ? p.parts.find(f=>f.id===p.id) ?? p : p
+  return JSON.stringify([file.id,file.taken,file.name,file.size])
+}
 
 // Only unambiguous RAW + rendered pairs may share a card.
 export function groupPhotos(files:Photo[], local:boolean) {

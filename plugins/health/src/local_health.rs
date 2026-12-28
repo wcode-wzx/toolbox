@@ -535,6 +535,7 @@ struct State {
 
 #[derive(Default, Clone)]
 pub struct Monitor {
+    pub(crate) signal: plugin_api::StatusSignal,
     state: Arc<Mutex<State>>,
     wake: Arc<Condvar>,
 }
@@ -646,6 +647,7 @@ impl Monitor {
     }
 
     fn launch(&self, settings: Settings, generation: u64) {
+        self.signal.notify();
         let monitor = self.clone();
         tauri::async_runtime::spawn(async move {
             let result = tauri::async_runtime::spawn_blocking(move || check(&settings))
@@ -655,6 +657,7 @@ impl Monitor {
                 // Discard a late result after shutdown and reactivation.
                 if state.generation == generation {
                     state.finish(result);
+                    monitor.signal.notify();
                     monitor.wake.notify_one();
                 }
             }
@@ -721,6 +724,7 @@ pub fn local_health(
             monitor.wake.notify_one();
         }
         Action::Stop => {
+            monitor.signal.notify();
             state.schedule = None;
             state.snapshot.minutes = 0;
             monitor.wake.notify_one();

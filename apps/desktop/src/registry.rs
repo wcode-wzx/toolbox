@@ -26,6 +26,7 @@ pub struct PluginInfo {
     #[serde(flatten)]
     options: Options,
     started: bool,
+    status: Option<PluginStatus>,
     error: Option<String>,
 }
 
@@ -47,6 +48,7 @@ impl Plugin {
                     startup: false,
                 },
                 started: false,
+                status: None,
                 error: None,
             },
             implementation: None,
@@ -96,15 +98,24 @@ impl Plugin {
         self.info.error = None;
     }
 
-    fn tray_label(&self) -> String {
+    fn status(&self) -> Option<PluginStatus> {
+        self.runtime
+            .as_ref()
+            .filter(|_| self.info.started)
+            .map(|runtime| runtime.status())
+    }
+
+    fn tray_label(&self, status: Option<&PluginStatus>) -> String {
         let state = if !self.info.options.enabled {
             "已停用".to_string()
         } else if self.info.error.is_some() {
             "启动失败".into()
-        } else if let Some(runtime) = self.runtime.as_ref().filter(|_| self.info.started) {
-            match runtime.status() {
+        } else if let Some(status) = status {
+            match status {
                 PluginStatus::Idle => "空闲".into(),
-                PluginStatus::Running(s) | PluginStatus::Busy(s) | PluginStatus::Error(s) => s,
+                PluginStatus::Running(s) | PluginStatus::Busy(s) | PluginStatus::Error(s) => {
+                    s.clone()
+                }
             }
         } else {
             "未启动".into()
@@ -236,11 +247,18 @@ impl Registry {
         ok
     }
 
-    pub fn tray_labels(&self) -> Vec<String> {
+    pub fn statuses(&self) -> BTreeMap<&'static str, PluginStatus> {
+        self.plugins
+            .iter()
+            .filter_map(|p| Some((p.info.manifest.id, p.status()?)))
+            .collect()
+    }
+
+    pub fn tray_labels(&self, statuses: &BTreeMap<&str, PluginStatus>) -> Vec<String> {
         self.plugins
             .iter()
             .filter(|p| p.info.available && p.info.manifest.background)
-            .map(Plugin::tray_label)
+            .map(|p| p.tray_label(statuses.get(p.info.manifest.id)))
             .collect()
     }
 
@@ -317,7 +335,21 @@ impl Registry {
 #[tauri::command]
 pub fn host_list_plugins(registry: State<'_, Shared>) -> Result<Vec<PluginInfo>, String> {
     let registry = registry.lock().map_err(|_| "插件状态不可用")?;
-    Ok(registry.plugins.iter().map(|p| p.info.clone()).collect())
+    Ok(registry
+        .plugins
+        .iter()
+        .map(|p| PluginInfo {
+            status: p.status(),
+            ..p.info.clone()
+        })
+        .collect())
+}
+
+#[tauri::command]
+pub fn host_runtime_status(
+    registry: State<'_, Shared>,
+) -> Result<BTreeMap<&'static str, PluginStatus>, String> {
+    Ok(registry.lock().map_err(|_| "插件状态不可用")?.statuses())
 }
 
 #[tauri::command]
@@ -326,24 +358,29 @@ pub fn host_open_plugin(
     registry: State<'_, Shared>,
     id: String,
 ) -> Result<(), String> {
-    registry
+    let result = registry
         .lock()
         .map_err(|_| "插件状态不可用")?
         .plugin_mut(&id)?
-        .start(&app)
+        .start(&app);
+    app.state::<plugin_api::StatusSignal>().notify();
+    result
 }
 
 #[tauri::command]
 pub fn host_configure_plugin(
+    app: AppHandle,
     registry: State<'_, Shared>,
     id: String,
     enabled: bool,
     startup: bool,
 ) -> Result<(), String> {
-    registry
+    let result = registry
         .lock()
         .map_err(|_| "插件状态不可用")?
-        .configure(&id, Options { enabled, startup })
+        .configure(&id, Options { enabled, startup });
+    app.state::<plugin_api::StatusSignal>().notify();
+    result
 }
 
 pub fn dispatch(invoke: Invoke<Wry>) -> bool {
@@ -385,6 +422,7 @@ mod tests {
             "health_overview",
             "cache_scan",
             "cache_clean",
+            "cache_cancel",
         ] {
             assert!(registry.handler(cmd).is_err());
         }
@@ -431,9 +469,11 @@ mod tests {
         assert!(registry.handler("health_overview").is_err());
         assert!(registry.handler("cache_scan").is_ok());
         assert!(registry.handler("cache_clean").is_ok());
+        assert!(registry.handler("cache_cancel").is_ok());
         registry.configure("cache", disabled).unwrap();
         assert!(registry.handler("cache_scan").is_err());
         assert!(registry.handler("cache_clean").is_err());
+        assert!(registry.handler("cache_cancel").is_err());
         let mut reloaded = Registry::load(registry.path);
         for id in ["health", "cache"] {
             assert!(!reloaded.plugin_mut(id).unwrap().info.options.enabled);
@@ -464,7 +504,7 @@ mod tests {
         plugin.info.options.enabled = true;
         plugin.info.started = true;
         plugin.runtime = Some(Box::new(Busy));
-        assert!(registry.tray_labels()[0].contains("传输中"));
+        assert!(registry.tray_labels(&registry.statuses())[0].contains("传输中"));
         assert!(registry.can_exit().is_err());
         assert!(!registry.is_exiting());
         assert!(registry

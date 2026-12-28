@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import {useSleeping} from '../../src/activity'
+const sleeping = useSleeping()
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch} from 'vue'
 import {Check, Heart, Star, CircleX, Search, FolderOpen, RefreshCw, ZoomIn, Grid2X2, Image, Download, Send, Trash2, Shield, Keyboard, X, Images} from 'lucide-vue-next'
 import {action, bytes} from './api'
-import {formats, groupPhotos, identity, reviewKey, transferFiles, type Mark, type Picture, type Photo} from './photos'
+import {formats, identity, reviewKey, transferFiles, type Mark, type Picture, type Photo} from './photos'
 import type {Session} from './session'
 import Preview from './Preview.vue'
 
@@ -26,12 +28,17 @@ function rate(p:Picture,value:number|'pick'|'reject') {
   const m={...mark(p)}
   if (typeof value==='number') m.star=value || undefined
   else m.flag=m.flag===value ? undefined : value
+  const previous=marks.value[key]
   if (m.star || m.flag) marks.value[key]=m
   else delete marks.value[key]
   try { localStorage.setItem(reviewStore,JSON.stringify(marks.value)) }
-  catch { c.error='选片标记保存失败，请检查可用空间。' }
+  catch {
+    if (previous) marks.value[key]=previous
+    else delete marks.value[key]
+    c.error='选片标记保存失败，请检查可用空间后重试。'
+  }
 }
-const pictures=computed(()=>groupPhotos(c.rows,c.local))
+const pictures=computed(()=>c.pictures)
 const days=computed(()=>[...new Set(pictures.value.map(p=>p.taken.slice(0,10)))])
 const matches=computed(()=>{
   const term=query.value.trim().toLowerCase()
@@ -116,6 +123,7 @@ watch([query,day,filter,type,density],()=>{
   grid.value?.scrollTo(0,0)
 })
 const thumbs=shallowReactive(new Map<string,string>())
+watch(sleeping, asleep => { if (asleep) thumbs.clear() })
 const thumb=(p:Picture)=>thumbs.get(identity(p))
 const wanted=computed(()=>preview.value ? strip.value : visible.value)
 let fetching=false, disposed=false
@@ -128,8 +136,11 @@ async function loadImages() {
       const next=wanted.value.find(p=>!thumbs.has(identity(p)))
       if (!next) break
       const key=identity(next)
-      try { thumbs.set(key,await action<string>('thumb',{id:next.id,local:c.local})) }
-      catch { thumbs.set(key,'') }
+      let image = ''
+      try { image = await action<string>('thumb',{id:next.id,local:c.local}) }
+      catch { /* Keep a placeholder for failed thumbnails. */ }
+      if (disposed || sleeping.value) return
+      thumbs.set(key,image)
       if (thumbs.size>150) {
         const keep=new Set(wanted.value.map(identity))
         for (const id of thumbs.keys()) if (!keep.has(id)) { thumbs.delete(id); break }
@@ -192,7 +203,7 @@ watch(preview,(p,old)=>{
     </div>
     <div class="fp-grid" ref="grid" @scroll="onScroll">
       <div v-if="matches.length" :style="{height:total+'px',paddingTop:first*row+'px',gridTemplateColumns:'repeat('+columns+', minmax(0,1fr))'}" class="fp-tiles">
-        <article v-for="p in visible" :key="identity(p)" :class="['fp-tile',{chosen:chosen(p)}]" :style="{height:row-14+'px'}">
+        <article v-for="p in sleeping ? [] : visible" :key="identity(p)" :class="['fp-tile',{chosen:chosen(p)}]" :style="{height:row-14+'px'}">
           <button class="fp-photo" :aria-label="p.name" :aria-pressed="chosen(p)" @click="$event.detail<2 && toggle(p,$event.shiftKey)" @dblclick="show(p)">
             <span class="fp-art">
               <img v-if="thumb(p)" :src="thumb(p)" alt=""><Image v-else/>

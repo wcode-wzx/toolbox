@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowDown, ArrowUp, ArrowUpRight, Camera, Check, ChevronsLeftRight, LayoutGrid, PanelsTopLeft,
+import PluginBadge from './PluginBadge.vue'
+import {useReorder} from './reorder'
+import { GripVertical, ArrowDown, ArrowUp, ArrowUpRight, Camera, Check, ChevronsLeftRight, LayoutGrid, PanelsTopLeft,
   Pin, PinOff, Plus, SlidersHorizontal, Terminal, X, Box, Laptop, PencilLine } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
-import { move, reason, toggle, ui, useToolbox } from './store'
+import { move, toggle, ui, useToolbox } from './store'
 import type { Plugin } from './api'
 
 defineProps<{visible:boolean}>()
@@ -11,6 +13,14 @@ const router = useRouter()
 const route = useRoute()
 const store = useToolbox()
 const dialog = ref<HTMLDialogElement>()
+const plugins = useReorder(()=>store.layout.order)
+const widgets = useReorder(()=>store.layout.widgets,()=>store.selected.map(w=>w.key))
+watch([()=>store.manageRequested,()=>route.name],async ([requested,name])=>{
+  if (!requested || name!=='home') return
+  await nextTick()
+  store.manageRequested=false
+  show(true)
+},{immediate:true,flush:'post'})
 const managing = ref(false)
 const editing = ref(false)
 watch(() => store.selected.length, count => { if (!count) editing.value = false })
@@ -83,11 +93,11 @@ function open(p: Plugin) {
             </div>
             <p>{{p.description}}</p>
             <footer>
-              <span class="badge" :class="{live:p.available && p.enabled && !p.error, failed:p.error}">{{reason(p)}}</span>
+              <PluginBadge :plugin="p"/>
               <span>v{{p.version}}</span>
-              <button v-if="p.available && ui(p)" class="launch" :aria-label="(p.enabled?'打开 ':'启用 ')+p.name"
+              <button v-if="p.available && ui(p)" class="launch" :class="{expanded:p.enabled}" :aria-label="(p.enabled ? (p.error?'重试打开 ':'打开 ') : '启用 ')+p.name"
                 :aria-busy="store.opening.has(p.id)" :disabled="store.busy || store.opening.has(p.id)"
-                @click="open(p)">{{store.opening.has(p.id)?'启动中…':p.enabled?'打开':'启用'}}<ArrowUpRight v-if="p.enabled && !store.opening.has(p.id)"/></button>
+                @click="open(p)">{{store.opening.has(p.id)?'启动中…':p.enabled?(p.error?'重试':'打开'):'启用'}}<ArrowUpRight v-if="p.enabled && !store.opening.has(p.id)"/></button>
               <span v-else class="platform"><Laptop/>{{ p.platforms.map(k => platform[k]).join(' / ') }}</span>
             </footer>
             <p v-if="p.error" class="error">{{p.error}}</p>
@@ -112,10 +122,13 @@ function open(p: Plugin) {
           <button v-if="available.length" class="primary" @click="show(false)"><Plus/>添加小组件</button>
         </div>
         <div v-else class="widget-grid">
-          <article v-for="(w,i) in store.selected" :key="w.key" class="widget" :class="{wide:store.layout.wide.includes(w.key)}">
+          <article v-for="(w,i) in store.selected" :key="w.key" class="widget" :data-widget="w.key"
+            :draggable="editing" v-on="editing?widgets.events(w.key):{}"
+            :class="{wide:store.layout.wide.includes(w.key),'drop-target':widgets.target.value===w.key}">
             <header>
               <button :disabled="store.busy || store.opening.has(w.plugin.id)" @click="open(w.plugin)"><component :is="w.icon"/>{{w.name}}</button>
               <div v-if="editing" class="tools">
+                <GripVertical class="grip" aria-label="拖动排序"/>
                 <button title="前移" :disabled="!i" @click="store.moveWidget(i,-1)"><ArrowUp/></button>
                 <button title="后移" :disabled="i===store.selected.length-1" @click="store.moveWidget(i,1)"><ArrowDown/></button>
                 <button title="切换宽度" :aria-pressed="store.layout.wide.includes(w.key)" @click="toggle(store.layout.wide,w.key)"><ChevronsLeftRight/></button>
@@ -139,14 +152,16 @@ function open(p: Plugin) {
         </div>
       </template>
       <template v-else-if="managing">
-        <div class="line" v-for="(p,i) in store.ordered" :key="p.id" :data-id="p.id">
+        <div class="line" v-for="(p,i) in store.ordered" :key="p.id" :data-id="p.id"
+          :draggable="!store.busy" v-on="plugins.events(p.id)" :class="{'drop-target':plugins.target.value===p.id}">
+          <GripVertical class="grip" aria-label="拖动排序"/>
           <span class="app-icon"><component :is="icon(p)"/></span>
           <div class="info"><strong>{{p.name}}</strong>
             <label v-if="p.available && p.background">
               <input type="checkbox" :checked="p.startup" :disabled="!p.enabled || store.busy || store.opening.has(p.id)"
                 @change="updateStartup(p,$event)">随 Toolbox 启动
             </label>
-            <p v-else>{{reason(p)}}</p>
+            <PluginBadge v-else :plugin="p"/>
           </div>
           <button title="上移" :disabled="!i" @click="move(store.layout.order,p.id,-1)"><ArrowUp/></button>
           <button title="下移" :disabled="i===store.ordered.length-1" @click="move(store.layout.order,p.id,1)"><ArrowDown/></button>

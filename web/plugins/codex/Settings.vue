@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import {ref,watch} from 'vue'
+import {computed} from 'vue'
 import {FolderOpen,ShieldCheck,SquareTerminal,FlaskConical} from 'lucide-vue-next'
 import {action,type Model} from './api'
 import type {Session} from './session'
 const {s,m}=defineProps<{s:Session;m:Model}>()
-const form=ref({...m.client})
-watch(()=>m.workspace.id,()=>form.value={...m.client})
+const form=computed(()=>s.clientDraft!)
 async function pick(){
   try {
+    const draft=form.value
     const chosen=await action<string|null>('pick',s.payload({kind:'client'}))
-    if (chosen) form.value.path=chosen
+    if (chosen && draft===form.value) draft.path=chosen
   }catch(e){s.error=String(e)}
 }
 </script>
@@ -20,13 +20,17 @@ async function pick(){
     <div class="cx-toolbar">
       <input :value="form.path || '自动查找桌面客户端'" readonly aria-label="客户端路径">
       <button class="outline" :disabled="m.demo || !!s.busy" @click="pick"><FolderOpen/>选择客户端</button>
-      <button :disabled="m.demo || !form.path" @click="form.path=null">恢复默认</button>
+      <button :disabled="m.demo || !form.path || !!s.busy" @click="form.path=null">恢复默认</button>
     </div>
     <div class="line"><div><strong>切换后启动客户端</strong><p>使用当前工作区的两个状态目录启动。</p></div>
-      <button role="switch" aria-label="切换后启动客户端" :disabled="m.demo" :aria-checked="form.auto_start" @click="form.auto_start=!form.auto_start"/></div>
+      <button role="switch" aria-label="切换后启动客户端" :disabled="m.demo || !!s.busy" :aria-checked="form.auto_start" @click="form.auto_start=!form.auto_start"/></div>
     <div class="line"><div><strong>切换前提示退出</strong><p>关闭后需手动退出正在运行的桌面端。</p></div>
-      <button role="switch" aria-label="切换前提示退出" :disabled="m.demo" :aria-checked="form.offer_quit" @click="form.offer_quit=!form.offer_quit"/></div>
-    <div class="actions"><button class="primary" :disabled="m.demo || !!s.busy" @click="s.run('client',{settings:{...form}})">保存客户端设置</button></div>
+      <button role="switch" aria-label="切换前提示退出" :disabled="m.demo || !!s.busy" :aria-checked="form.offer_quit" @click="form.offer_quit=!form.offer_quit"/></div>
+    <div class="actions">
+      <template v-if="s.clientDirty"><span class="cx-pill">未保存</span>
+        <button class="outline" :disabled="!!s.busy" @click="s.discardClientDraft()">放弃修改</button>
+      </template>
+      <button class="primary" :disabled="m.demo || !!s.busy || !s.clientDirty" @click="s.run('client',{settings:{...form}})">保存客户端设置</button></div>
   </div>
   <div class="cx-panel">
     <h2><ShieldCheck/>登录与隐私</h2>

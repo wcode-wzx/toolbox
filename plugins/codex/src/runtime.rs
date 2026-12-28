@@ -20,6 +20,7 @@ pub fn manifest() -> PluginManifest {
 
 #[derive(Default)]
 struct Service {
+    signal: plugin_api::StatusSignal,
     model: Mutex<Option<Model>>,
     state: Mutex<StateInfo>,
 }
@@ -51,6 +52,7 @@ struct Running<'a>(&'a Service);
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         self.0.state.lock().unwrap().running = None;
+        self.0.signal.notify();
     }
 }
 impl Service {
@@ -79,6 +81,7 @@ impl Service {
             state.running = Some(run.clone());
         }
         let _running = Running(self);
+        self.signal.notify();
         let mut guard = self
             .model
             .lock()
@@ -129,7 +132,10 @@ impl PluginRuntime for Runtime {
     }
 }
 pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
-    let service = Arc::new(Service::default());
+    let service = Arc::new(Service {
+        signal: app.state::<plugin_api::StatusSignal>().inner().clone(),
+        ..Service::default()
+    });
     app.manage(service.clone());
     Box::new(Runtime(service))
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
 import {createWidgetSource} from '../../src/widgetSource'
 import {action, phases, type Status} from './api'
-const useSummary=createWidgetSource(()=>action<Status>('status'), 3000)
+const useSummary=createWidgetSource('frameport',()=>action<Status>('status'), value=>value.job || value.auto ? 3000 : 30000)
 </script>
 <script setup lang="ts">
 const props=defineProps<{started:boolean, visible:boolean}>()

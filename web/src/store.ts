@@ -1,6 +1,7 @@
 import { computed, ref, shallowReactive, watch } from 'vue'
 import { defineStore } from 'pinia'
-import { host, type Plugin, type PluginUI } from './api'
+import { applyStatus, runtime, tasks } from './activity'
+import { host, metrics, type RuntimeStatus, type Plugin, type PluginUI } from './api'
 
 const modules = import.meta.glob<PluginUI>('../plugins/*/index.ts', {eager:true, import:'default'})
 export const ui = (plugin: Plugin) => modules['../plugins/' + plugin.entry + '/index.ts']
@@ -10,7 +11,7 @@ export function reason(p: Plugin) {
   if (!ui(p)) return '页面未安装'
   if (p.error) return '启动失败'
   if (!p.enabled) return '已停用'
-  return '已启用'
+  return p.started ? '已启用' : '按需启动'
 }
 
 interface Layout {
@@ -56,6 +57,35 @@ export const useToolbox = defineStore('toolbox', () => {
   const layout = ref(readLayout())
   const error = ref('')
   const loaded = ref<string[]>([])
+  const warm = ref<string[]>([])
+  const manageRequested = ref(false)
+  function sleep(id:string) {
+    warm.value = warm.value.filter(key => key !== id)
+  }
+  function touch(id:string) {
+    // Foreground and at most two recently visited workspaces.
+    warm.value = [...warm.value.filter(key => key !== id),id].slice(-3)
+  }
+  function releasable(id:string) {
+    return loaded.value.includes(id) && !tasks.value[id] && !metrics[id]?.pending
+  }
+  function unload(id:string) {
+    sleep(id)
+    loaded.value = loaded.value.filter(key => key !== id)
+  }
+  function release(id:string) {
+    if (releasable(id)) unload(id)
+  }
+  let revision = 0
+  function update(snapshot:Record<string, RuntimeStatus>) {
+    revision++
+    applyStatus(snapshot)
+  }
+  async function refreshStatus() {
+    const ticket = revision
+    const snapshot = await host<Record<string, RuntimeStatus>>('runtime_status')
+    if (ticket === revision) update(snapshot)
+  }
   const busy = ref(false)
   const ready = ref(false)
   const opening = shallowReactive(new Map<string, Promise<boolean>>())
@@ -82,7 +112,9 @@ export const useToolbox = defineStore('toolbox', () => {
   async function load() {
     try {
       error.value = ''
+      const ticket = revision
       plugins.value = await host<Plugin[]>('list_plugins')
+      if (ticket === revision) update(Object.fromEntries(plugins.value.flatMap(p => p.status ? [[p.id,p.status]] : [])))
       const ids = new Set(plugins.value.map(p => p.id))
       const order = layout.value.order
       const next = [...order.filter(id => ids.delete(id)), ...ids]
@@ -122,9 +154,11 @@ export const useToolbox = defineStore('toolbox', () => {
         if (error.value === p.error) error.value = ''
         p.started = false
         p.error = null
-        loaded.value = loaded.value.filter(id => id !== p.id)
+        unload(p.id)
+        revision++
+        delete runtime[p.id]
       }
     } finally { busy.value = false }
   }
-  return {layout, plugins, ordered, enabled, widgets, selected, moveWidget, error, busy, opening, loaded, ready, load, open, configure}
+  return {warm, touch, sleep, release, releasable, manageRequested, update, refreshStatus, layout, plugins, ordered, enabled, widgets, selected, moveWidget, error, busy, opening, loaded, ready, load, open, configure}
 })

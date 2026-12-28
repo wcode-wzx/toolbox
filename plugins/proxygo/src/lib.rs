@@ -157,7 +157,9 @@ struct AppConfig {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct HostSummary {
-    host: HostConfig,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    host: Option<HostConfig>,
+    id: String,
     status: Status,
     retry_in: Option<u64>,
     forward_failed: bool,
@@ -176,6 +178,8 @@ pub struct AppState {
     shell_busy: Mutex<HashSet<String>>,
     tunnels: Mutex<HashMap<String, Tunnel>>,
     active: RwLock<bool>,
+    wake: Mutex<Option<std::sync::mpsc::SyncSender<()>>>,
+    signal: plugin_api::StatusSignal,
 }
 
 fn default_auto_reconnect() -> bool {
@@ -205,6 +209,8 @@ impl AppState {
             shell_busy: Mutex::default(),
             tunnels: Mutex::default(),
             active: RwLock::new(false),
+            wake: Mutex::default(),
+            signal: Default::default(),
         }
     }
 
@@ -1263,6 +1269,22 @@ fn get_host(state: &AppState, id: &str) -> Result<HostConfig, String> {
 
 #[tauri::command(rename = "proxygo_list_hosts")]
 fn list_hosts(state: State<'_, Arc<AppState>>) -> Result<Vec<HostSummary>, String> {
+    host_summaries(&state, true, true)
+}
+
+#[tauri::command(rename = "proxygo_host_states")]
+fn host_states(
+    state: State<'_, Arc<AppState>>,
+    detailed: bool,
+) -> Result<Vec<HostSummary>, String> {
+    host_summaries(&state, false, detailed)
+}
+
+fn host_summaries(
+    state: &AppState,
+    include_config: bool,
+    detailed: bool,
+) -> Result<Vec<HostSummary>, String> {
     let config = state.lock_config()?;
     let tunnels = state
         .tunnels
@@ -1271,7 +1293,6 @@ fn list_hosts(state: State<'_, Arc<AppState>>) -> Result<Vec<HostSummary>, Strin
     Ok(config
         .hosts
         .iter()
-        .cloned()
         .map(|host| {
             let tunnel = tunnels.get(&host.id);
             HostSummary {
@@ -1283,11 +1304,15 @@ fn list_hosts(state: State<'_, Arc<AppState>>) -> Result<Vec<HostSummary>, Strin
                 disconnected_at: tunnel.and_then(|item| item.disconnected_at),
                 reconnect_count: tunnel.map_or(0, |item| item.reconnect_count),
                 last_error: tunnel.and_then(|item| item.last_error.clone()),
-                traffic: tunnel.map(|item| item.traffic.snapshot()),
+                traffic: tunnel
+                    .filter(|_| detailed)
+                    .map(|item| item.traffic.snapshot()),
                 history: tunnel
+                    .filter(|_| detailed)
                     .map(|item| item.history.iter().cloned().collect())
                     .unwrap_or_default(),
-                host,
+                id: host.id.clone(),
+                host: include_config.then(|| host.clone()),
             }
         })
         .collect())
@@ -1566,6 +1591,8 @@ fn delete_host_config(id: &str, state: &AppState) -> Result<(), String> {
     state.commit_config(&mut saved, next)?;
     // Dropping the tunnel stops SSH and its relay only after a successful write.
     tunnels.remove(id);
+    drop(tunnels);
+    state.wake_monitor();
     Ok(())
 }
 
@@ -1578,7 +1605,10 @@ fn start_tunnel(id: String, state: State<'_, Arc<AppState>>) -> Result<(), Strin
         .find(|host| host.id == id)
         .ok_or("主机不存在")?;
     let mut tunnels = state.tunnels.lock().map_err(|_| "隧道锁已损坏")?;
-    connect_host(&mut tunnels, host)
+    let result = connect_host(&mut tunnels, host);
+    drop(tunnels);
+    state.wake_monitor();
+    result
 }
 
 fn connect_host(tunnels: &mut HashMap<String, Tunnel>, host: &HostConfig) -> Result<(), String> {
@@ -1614,6 +1644,8 @@ fn stop_tunnel(id: String, state: State<'_, Arc<AppState>>) -> Result<(), String
     if let Some(tunnel) = tunnels.get_mut(&id) {
         tunnel.stop()?;
     }
+    drop(tunnels);
+    state.wake_monitor();
     Ok(())
 }
 
@@ -1912,6 +1944,7 @@ pub fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Sen
         ports::check_remote_port,
         mirrors::mirror_operation,
         list_hosts,
+        host_states,
         scan_ssh_config,
         detect_proxies,
         choose_ssh_config,
@@ -1959,6 +1992,28 @@ mod tests {
             applied_changes: Vec::new(),
             proxy_tests: default_proxy_tests(),
         }
+    }
+
+    #[test]
+    fn light_reads_skip_profiles_and_traffic_history() {
+        let state = AppState::new(std::env::temp_dir().join(now_id("absent")));
+        state.lock_config().unwrap().hosts.push(host());
+        state
+            .tunnels
+            .lock()
+            .unwrap()
+            .insert(host().id, Tunnel::new(host()));
+        let rows = host_summaries(&state, false, false).unwrap();
+        let value = serde_json::to_value(&rows[0]).unwrap();
+        assert_eq!(value["id"], "dev-1");
+        assert!(value.get("host").is_none());
+        assert!(rows[0].traffic.is_none());
+        let detailed = host_summaries(&state, false, true).unwrap();
+        assert!(detailed[0].traffic.is_some());
+        assert!(detailed[0].host.is_none());
+        assert!(host_summaries(&state, true, true).unwrap()[0]
+            .host
+            .is_some());
     }
 
     #[test]

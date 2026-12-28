@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import {useSleeping} from '../../src/activity'
+const sleeping = useSleeping()
 import {computed,onBeforeUnmount,reactive,ref,watch} from 'vue'
 import {Search,Eye,EyeOff,Pin,SlidersHorizontal,X,UserRound,ChevronRight,LogIn,ArrowLeftRight,ShieldCheck,CalendarClock,FolderOpen,Copy,Check} from 'lucide-vue-next'
 import {action,short,stamp,type Card,type Model,type Limit} from './api'
@@ -106,7 +108,7 @@ onBeforeUnmount(mask)
     <span>当前工作区未登录</span><button class="outline" :disabled="!!s.busy" @click="s.run('login')"><LogIn/>登录 Codex</button>
   </div>
   <div v-if="sorted.length" class="cx-cards">
-    <article v-for="c in sorted" :key="c.id || c.title" class="cx-account" :class="{current:c.kind==='当前'}">
+    <article v-for="c in sleeping ? [] : sorted" :key="c.id || c.title" class="cx-account" :class="{current:c.kind==='当前'}">
       <div class="tools">
         <div class="cx-avatar" :class="color(c)">{{initials(c)}}</div>
         <div class="info">

@@ -6,6 +6,7 @@
     },
     "windows": [
       {
+        "dragDropEnabled": false,
         "height": 820,
         "minHeight": 640,
         "minWidth": 1024,

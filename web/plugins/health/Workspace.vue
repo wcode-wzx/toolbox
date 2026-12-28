@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import {runtime} from '../../src/activity'
+import Notice from '../../src/Notice.vue'
+import {useSleeping} from '../../src/activity'
+const sleeping = useSleeping()
 import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue'
 import {Copy,Eye,EyeOff,Globe,Network,Server,Settings2,Stethoscope,X} from 'lucide-vue-next'
 import {createApi} from '../../src/api'
@@ -121,10 +125,13 @@ async function send(action:'read'|'run'|'stop'|'clear') {
     if(id===version){
       pending.value=false
       if(!disposed && visible.value && (snapshot.value.running||snapshot.value.minutes||error.value && action==='read'))
-        timer=window.setTimeout(()=>send('read'),snapshot.value.running?650:5000)
+        timer=window.setTimeout(()=>send('read'),snapshot.value.running?2000:30000)
     }
   }
 }
+watch(()=>runtime.health,()=>{
+  if (visible.value && !pending.value) send('read')
+})
 watch(visible,v=>{
   if(!v){clearTimeout(timer);revealed.value=false;notice.value='';dialog.value?.close()}
   else if(!pending.value)send('read')
@@ -172,7 +179,7 @@ function save(){
     </section>
     <section class="pg-panel"><header><h2>历史记录</h2><button :disabled="!current||locked" @click="send('clear')">清空记录</button></header>
       <p v-if="!current">检测后可回看每一轮的出口、分流和耗时。</p>
-      <button v-for="(r,i) in snapshot.history" :key="r.time" class="pg-record" :aria-pressed="selected===i" @click="selected=i;($event.currentTarget as HTMLElement).closest('.pg-scroll')?.scrollTo(0,0)">
+      <button v-for="(r,i) in sleeping ? [] : snapshot.history" :key="r.time" class="pg-record" :aria-pressed="selected===i" @click="selected=i;($event.currentTarget as HTMLElement).closest('.pg-scroll')?.scrollTo(0,0)">
         <span class="badge" :class="abnormal(r,snapshot.history[i+1])?'pg-warn':'live'">{{stamp(r)}}</span>
         <span>{{routeName(r.selection)||'未识别'}}</span><span>{{address(r.resolver)}}</span><span>{{reach(r)}}</span>
       </button>
@@ -191,7 +198,7 @@ function save(){
         <footer class="actions"><button type="button" @click="draft=defaults()">恢复自动识别</button><button class="primary">本次运行使用</button></footer>
       </form>
     </dialog>
-    <div v-if="notice" class="pg-toast" role="status">{{notice}}<button @click="notice=''" aria-label="关闭提示"><X/></button></div>
+    <Notice v-if="notice" class="pg-toast" @close="notice=''">{{notice}}</Notice>
   </ToolPage>
 </template>
 <style scoped>

@@ -3,7 +3,7 @@ import {createWidgetSource} from '../../src/widgetSource'
 import {createApi} from '../../src/api'
 const api = createApi('proxygo')
 interface Summary {hosts:number, connected:number, pending:number, up:number, down:number}
-const useSummary=createWidgetSource(()=>api<Summary>('overview'), 2000)
+const useSummary=createWidgetSource('proxygo',()=>api<Summary>('overview'), value=>value.connected || value.pending ? 2000 : 30000)
 function rate(n:number) {
   return n < 1024 ? n+' B/s' : n < 1048576 ? (n/1024).toFixed(1)+' KB/s' : (n/1048576).toFixed(1)+' MB/s'
 }

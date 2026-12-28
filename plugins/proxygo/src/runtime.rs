@@ -11,7 +11,7 @@ use tauri::Manager;
 
 struct ProxyGo {
     state: Arc<AppState>,
-    worker: Option<(mpsc::Sender<()>, JoinHandle<()>)>,
+    worker: Option<JoinHandle<()>>,
 }
 
 /// Respect existing auto-connect profiles on first launch. An explicit host
@@ -24,7 +24,9 @@ pub fn default_startup() -> bool {
 }
 
 pub fn install(app: &tauri::AppHandle) -> Box<dyn PluginRuntime> {
-    let state = Arc::new(AppState::new(config_path()));
+    let mut state = AppState::new(config_path());
+    state.signal = app.state::<plugin_api::StatusSignal>().inner().clone();
+    let state = Arc::new(state);
     app.manage(state.clone());
     Box::new(ProxyGo {
         state,
@@ -32,14 +34,30 @@ pub fn install(app: &tauri::AppHandle) -> Box<dyn PluginRuntime> {
     })
 }
 
+pub(crate) struct Operation<'a>(RwLockReadGuard<'a, bool>, &'a plugin_api::StatusSignal);
+impl Drop for Operation<'_> {
+    fn drop(&mut self) {
+        if *self.0 {
+            self.1.notify();
+        }
+    }
+}
+
 impl AppState {
+    pub(crate) fn wake_monitor(&self) {
+        if let Some(tx) = self.wake.lock().unwrap().as_ref() {
+            let _ = tx.try_send(());
+        }
+        self.signal.notify();
+    }
     // Also check inside the blocking job: it may be scheduled just before disable.
-    pub(crate) fn operation(&self) -> Result<RwLockReadGuard<'_, bool>, String> {
+    pub(crate) fn operation(&self) -> Result<Operation<'_>, String> {
         let guard = self.active.read().map_err(|_| "插件状态不可用")?;
         if !*guard {
             return Err("ProxyGo 已停用".into());
         }
-        Ok(guard)
+        self.signal.notify();
+        Ok(Operation(guard, &self.signal))
     }
 }
 
@@ -51,21 +69,34 @@ impl PluginRuntime for ProxyGo {
         let mut active = self.state.active.write().map_err(|_| "插件状态不可用")?;
         self.state.restore_tunnels()?;
         let state = self.state.clone();
-        let (stop, rx) = mpsc::channel();
+        let (wake, rx) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
             .name("proxygo-monitor".into())
             .spawn(move || {
-                while let Err(mpsc::RecvTimeoutError::Timeout) =
-                    rx.recv_timeout(Duration::from_millis(500))
-                {
-                    state.monitor_tunnels();
+                let mut previous = (0, 0);
+                loop {
+                    let counts = state.monitor_tunnels();
+                    if counts != previous {
+                        state.signal.notify();
+                        previous = counts;
+                    }
+                    if counts == (0, 0) {
+                        if rx.recv().is_err() {
+                            break;
+                        }
+                    } else if let Err(mpsc::RecvTimeoutError::Disconnected) =
+                        rx.recv_timeout(Duration::from_millis(500))
+                    {
+                        break;
+                    }
                 }
             })
             .map_err(|error| {
                 self.state.stop_all_tunnels();
                 error.to_string()
             })?;
-        self.worker = Some((stop, worker));
+        *self.state.wake.lock().unwrap() = Some(wake);
+        self.worker = Some(worker);
         *active = true;
         Ok(())
     }
@@ -81,8 +112,8 @@ impl PluginRuntime for ProxyGo {
         if let Ok(mut active) = self.state.active.write() {
             *active = false;
         }
-        if let Some((stop, worker)) = self.worker.take() {
-            let _ = stop.send(());
+        if let Some(worker) = self.worker.take() {
+            self.state.wake.lock().unwrap().take();
             let _ = worker.join();
         }
         self.state.stop_all_tunnels();
@@ -133,9 +164,9 @@ pub(crate) fn overview(state: tauri::State<'_, Arc<AppState>>) -> Result<Overvie
         match t.status {
             Status::Connected => {
                 summary.connected += 1;
-                let sample = t.traffic.snapshot();
-                summary.up += sample.up_rate;
-                summary.down += sample.down_rate;
+                let (up, down) = t.traffic.rates();
+                summary.up += up;
+                summary.down += down;
             }
             Status::Connecting | Status::Reconnecting => summary.pending += 1,
             _ => {}

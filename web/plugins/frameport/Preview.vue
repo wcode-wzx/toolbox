@@ -14,7 +14,7 @@ function fullscreen(enabled:boolean) {
   invoke('fullscreen',{enabled}).catch(e=>{ full.value=false; error.value=String(e) })
 }
 function key(e:KeyboardEvent) {
-  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return
   if (e.key==='Escape') full.value ? fullscreen(false) : emit('close')
   else if (e.key.toLowerCase()==='f') fullscreen(!full.value)
   else return

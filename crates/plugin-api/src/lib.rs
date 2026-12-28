@@ -84,9 +84,38 @@ pub enum PluginStatus {
     Error(String),
 }
 
+/// Coalesce bursts without ever blocking a plugin or calling the host under a lock.
+#[derive(Clone, Default)]
+pub struct StatusSignal(Option<std::sync::mpsc::SyncSender<()>>);
+
+impl StatusSignal {
+    pub fn channel() -> (Self, std::sync::mpsc::Receiver<()>) {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        (Self(Some(tx)), rx)
+    }
+    pub fn notify(&self) {
+        if let Some(tx) = &self.0 {
+            let _ = tx.try_send(());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_wakes_coalesce_and_survive_disconnect() {
+        let (signal, rx) = StatusSignal::channel();
+        for _ in 0..1000 {
+            signal.notify();
+        }
+        assert_eq!(rx.try_iter().count(), 1);
+        signal.clone().notify();
+        assert!(rx.try_recv().is_ok());
+        drop(rx);
+        signal.notify();
+    }
 
     #[test]
     fn manifest_serializes_for_the_host_ui() {

@@ -47,7 +47,8 @@ pub fn manifest() -> PluginManifest {
 }
 
 pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
-    let monitor = local_health::Monitor::default();
+    let mut monitor = local_health::Monitor::default();
+    monitor.signal = app.state::<plugin_api::StatusSignal>().inner().clone();
     app.manage(monitor.clone());
     Box::new(HealthRuntime {
         monitor,

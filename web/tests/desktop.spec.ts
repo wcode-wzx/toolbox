@@ -8,7 +8,11 @@ test.beforeEach(async ({ page }) => {
     Object.assign(window, {
       commands,
       __TAURI__: {
-        event: {listen: async () => () => {}},
+        event: {listen: async (id:string, callback:Function) => {
+          const listeners=(window as any).listeners ??= new Map()
+          listeners.set(id,callback)
+          return ()=>listeners.delete(id)
+        }},
         core: {invoke: async (command:string,args:any) => {
           commands.push(command)
           switch(command){
@@ -263,4 +267,86 @@ test('widget polling stops outside home and ignores late results after return',a
   await expect(page.getByRole('heading',{name:'本机体检'})).toBeVisible()
   await page.waitForTimeout(2150)
   expect((await commands(page)).filter(c=>c==='proxygo_overview')).toHaveLength(2)
+})
+
+test('sidebar drag persists, contextual actions and number keys use the pinned order',async({page})=>{
+  const nav = page.locator('.rail')
+  const proxy = nav.getByRole('link',{name:'ProxyGo'})
+  await proxy.dragTo(nav.getByRole('link',{name:'Frameport'}))
+  await expect(page.locator('.card h3').first()).toHaveText('Frameport')
+  await page.reload()
+  await expect(page.locator('.card h3').first()).toHaveText('Frameport')
+  await page.keyboard.press('Control+2')
+  await expect(page.locator('#welcome')).toBeVisible()
+  await proxy.click({button:'right'})
+  await page.getByRole('button',{name:'管理插件'}).click()
+  await expect(page.getByRole('dialog',{name:'管理插件'})).toBeVisible()
+  await page.keyboard.press('Control+2')
+  await expect(page.getByRole('dialog',{name:'管理插件'})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await proxy.click({button:'right'})
+  await page.getByRole('button',{name:'取消固定',exact:true}).click()
+  await expect(proxy).toHaveCount(0)
+  await expect(page.locator('.card[data-id=proxygo]')).toBeVisible()
+})
+
+test('automatic sleep retains drafts, release requires confirmation and keeps the runtime',async({page},info)=>{
+  await page.clock.install()
+  await page.keyboard.press('Meta+1')
+  await page.locator('#new-host').click()
+  await page.locator('#name').fill('unsaved')
+  await page.keyboard.press('Meta+0')
+  await expect(page.locator('#name')).toHaveValue('unsaved')
+  await page.getByRole('link',{name:'任务中心'}).click()
+  await page.getByText('运行诊断').click()
+  const row=page.locator('.diagnostic[data-id=proxygo]')
+  await expect(row).toContainText('已缓存')
+  await page.clock.fastForward(121000)
+  await expect(row).toContainText('已休眠')
+  await page.setViewportSize({width:1024,height:640})
+  await page.screenshot({path:info.outputPath('diagnostics.png')})
+  await page.keyboard.press('Control+1')
+  await expect(page.locator('#name')).toHaveValue('unsaved')
+  await page.getByRole('link',{name:'任务中心'}).click()
+  await page.getByRole('button',{name:'释放 ProxyGo'}).click()
+  await page.getByRole('button',{name:'取消',exact:true}).click()
+  await expect(row).toContainText('已缓存')
+  await page.getByRole('button',{name:'释放 ProxyGo'}).click()
+  await page.getByText('确认释放').click()
+  await expect(row).toContainText('未加载')
+  await page.keyboard.press('Control+1')
+  await expect(page.locator('#welcome')).toBeVisible()
+  expect((await commands(page)).filter(c=>c==='host_open_plugin')).toHaveLength(1)
+})
+
+test('widget drag reorders cards and preserves sizes after reload',async({page})=>{
+  await page.getByRole('button',{name:'添加小组件',exact:true}).click()
+  for (let i=0;i<2;i++) await page.getByRole('button',{name:'添加',exact:true}).first().click()
+  await page.getByRole('button',{name:'完成'}).click()
+  await page.getByText('编辑布局').click()
+  const cards=page.locator('.widget')
+  await page.getByTitle('切换宽度').first().click()
+  await cards.last().scrollIntoViewIfNeeded()
+  await cards.first().dragTo(cards.last())
+  await expect(cards.first()).toContainText('实时流量')
+  await page.reload()
+  await expect(cards.last()).toContainText('隧道连接')
+  await expect(cards.last()).toHaveClass(/wide/)
+})
+
+test('widget status subscription survives removal of the first reader',async({page})=>{
+  await page.getByRole('link',{name:'ProxyGo'}).click()
+  await expect(page.locator('#welcome')).toBeVisible()
+  await page.getByRole('link',{name:'首页'}).click()
+  await page.getByRole('button',{name:'添加小组件'}).click()
+  for (let i=0;i<2;i++) await page.getByRole('button',{name:'添加',exact:true}).first().click()
+  await page.getByRole('button',{name:'完成'}).click()
+  await expect(page.locator('.widget').last()).toContainText('↑ 2.0 KB/s')
+  await page.getByText('编辑布局').click()
+  await page.getByTitle('移除').first().click()
+  await page.evaluate(()=>{
+    const w=window as any
+    w.listeners.get('host:status')({payload:{proxygo:{state:'running',detail:'隧道运行中'}}})
+  })
+  await expect.poll(async()=>(await commands(page)).filter(c=>c==='proxygo_overview').length,{timeout:1200}).toBe(2)
 })

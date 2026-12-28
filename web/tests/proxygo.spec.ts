@@ -24,6 +24,7 @@ test.beforeEach(async({page})=>{
         switch(cmd){
           case 'host_list_plugins': return [{id:'proxygo',name:'ProxyGo',available:true,enabled:true,started:false,entry:'proxygo',platforms:['macos']}]
           case 'host_open_plugin':return
+          case 'proxygo_host_states':return JSON.parse(JSON.stringify(hosts.map(({host,...rest})=>({...rest,id:host.id}))))
           case 'proxygo_list_hosts':return JSON.parse(JSON.stringify(hosts))
           case 'proxygo_check_remote_port':return {state:'busy',suggestion:19001,port:18080,verified:true}
           case 'proxygo_save_host':{
@@ -206,4 +207,17 @@ test('custom mirrors, favorites and saved profiles survive reloading',async({pag
   await page.getByLabel('选择环境模板').selectOption({label:'内部模板'})
   await expect(page.getByLabel('APT 选源策略').locator('option:checked')).toHaveText('自定义 · 内部镜像')
   expect(await writes(page)).toEqual([])
+})
+
+test('polls only lightweight host state outside the editor and details in the monitor',async({page})=>{
+  await page.getByRole('button',{name:/连接监控/}).click()
+  await expect.poll(async()=> (await argsFor(page,'host_states')).at(-1)).toEqual({detailed:true})
+  await page.getByRole('button',{name:/SSH 主机/}).click()
+  await expect.poll(async()=> (await argsFor(page,'host_states')).at(-1)).toEqual({detailed:false})
+  await click(page,'新增主机')
+  await page.locator('#name').fill('草稿')
+  const states=await argsFor(page,'host_states')
+  await page.waitForTimeout(3100)
+  expect(await argsFor(page,'host_states')).toEqual(states)
+  expect(await argsFor(page,'list_hosts')).toHaveLength(1)
 })

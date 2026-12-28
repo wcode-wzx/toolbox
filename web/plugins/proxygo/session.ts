@@ -1,4 +1,5 @@
 import {computed, inject, onActivated, onDeactivated, onBeforeUnmount, provide, reactive, ref, shallowRef, watch, type InjectionKey} from 'vue'
+import {runtime} from '../../src/activity'
 import {createApi} from '../../src/api'
 
 export const api=createApi('proxygo')
@@ -80,11 +81,21 @@ export function createSession(visible:()=>boolean) {
     }
     notify(text)
   }
-  async function refresh() {
+  async function readHosts(light:boolean) {
+    if (light) {
+      const cached = new Map(hosts.value.map(item=>[item.host.id,item.host]))
+      const states = await api<(Omit<Entry,'host'> & {id:string})[]>('host_states',{detailed:page.value==='connections'})
+      if (states.length===cached.size && states.every(row=>cached.has(row.id))) {
+        return states.map(row=>({...row,host:cached.get(row.id)!}))
+      }
+    }
+    return api<Entry[]>('list_hosts')
+  }
+  async function refresh(light=false) {
     const request=++version
     refreshing.value=true
     try {
-      const items=await api<Entry[]>('list_hosts')
+      const items=await readHosts(light)
       if (request!==version) return
       hosts.value=items
       if(['mirrors','docker'].includes(page.value)&& !id.value && items.length)id.value=items[0].host.id
@@ -127,7 +138,11 @@ export function createSession(visible:()=>boolean) {
   function command(item:Entry,cmd:string,params:Record<string,unknown>={}) {
     const id=item.host.id
     return run('正在处理 '+item.host.name+'…',async()=>{
-      const result=await api<string>(cmd,{id,...params})
+      const result=await api<string>(cmd,{id,...params}).catch(async error=>{
+        // A failed start can still change the tunnel to Stopped, ending its polling loop.
+        if (cmd==='start_tunnel' || cmd==='stop_tunnel') await refresh(true)
+        throw error
+      })
       if(cmd==='start_tunnel') { starting.add(id);notify('正在等待 SSH 远程转发确认…') }
       if(cmd==='stop_tunnel') { starting.delete(id);notify('SSH 隧道已停止') }
       if(result) notify(result)
@@ -152,12 +167,20 @@ export function createSession(visible:()=>boolean) {
   }
   onActivated(()=>mounted.value=true)
   onDeactivated(()=>mounted.value=false)
-  watch(active,(enabled,_,cleanup)=>{
+  watch(active,enabled=>{
     if(!enabled) { question.value?.resolve(false); return }
-    // A slow read must finish before the next tick. Writes still force a fresh read.
-    const poll=()=>{ if(!refreshing.value) refresh() }
-    poll()
-    const timer=window.setInterval(poll,1000)
+    if (page.value!=='edit' || !updated.value) refresh()
+  },{immediate:true})
+  function poll() {
+    if (active.value && page.value!=='edit' && !refreshing.value && !busy.value && hosts.value.length) refresh(true)
+  }
+  watch(()=>runtime.proxygo,poll)
+  watch([active,page,()=>hosts.value.some(running)],([on,view,live],previous,cleanup)=>{
+    if (!on || view==='edit') return
+    if (previous[0] && previous[1]!==view) poll()
+    // Streaming metrics only need a fast clock in the connection monitor.
+    if (!live) return
+    const timer=window.setInterval(poll,view==='connections'?1000:3000)
     cleanup(()=>clearInterval(timer))
   },{immediate:true})
   onBeforeUnmount(()=>{mounted.value=false;question.value?.resolve(false);clearTimeout(dismiss);version++})
