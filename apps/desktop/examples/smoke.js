@@ -16,18 +16,21 @@
     const button = await wait(() => document.querySelector('.launch'), '首页')
     await expectBlocked('proxygo_list_hosts')
     button.click()
-    const root = await wait(() => document.querySelector('.proxygo-workspace')?.shadowRoot, 'ProxyGo')
+    const root = await wait(() => document.querySelector('.proxygo-workspace'), 'ProxyGo')
     await wait(() => root.querySelector('#last-refresh')?.textContent.includes('刚刚同步'), '主机同步')
     await invoke('smoke_close')
     await wait(() => !document.hidden, '托盘重新打开')
     const summary = await invoke('proxygo_overview')
     if (summary.hosts !== 0) throw Error('测试配置未隔离')
-    root.getElementById('new-host').click()
-    await wait(() => root.getElementById('id').value, '新建主机')
-    root.getElementById('name').value = 'Temporary test profile'
-    root.getElementById('username').value = 'test'
-    root.getElementById('host').value = 'example.invalid'
-    root.getElementById('save-host').click()
+    root.querySelector('#new-host').click()
+    await wait(() => root.querySelector('#id')?.value, '新建主机')
+    for (const [field,value] of Object.entries({name:'Temporary test profile',username:'test',host:'example.invalid'})) {
+      const input = root.querySelector('#'+field)
+      input.value = value
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    await Promise.resolve()
+    root.querySelector('#save-host').click()
     await wait(() => root.querySelector('.host-item'), '保存测试主机')
     const snapshot = await invoke('proxygo_overview')
     if (snapshot.hosts !== 1 || snapshot.connected !== 0 || JSON.stringify(snapshot).includes('example.invalid')) {

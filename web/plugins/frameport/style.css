@@ -1,14 +1,9 @@
-.fp{display:flex;height:100%;font-size:14px}
-.fp button{white-space:nowrap}
 .fp-device{display:flex;flex-direction:column;gap:12px;margin-top:auto;padding:16px 6px 7px;border-top:1px solid var(--border);font-size:13px}
 .fp-device .badge{font-weight:600;font-size:13px}
 .fp-device p{font-size:12px}
 .fp-body,.fp-gallery{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0}
-.fp-scroll{overflow:auto;flex:1}
 .fp-banner{padding:8px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--soft);font-size:13px}
-.fp-page{max-width:980px;margin:auto;padding:36px clamp(24px,3.4vw,56px)}
-.fp h1{font-size:25px}
-.fp-page>header{margin-bottom:26px}
+.fp-page{max-width:980px}
 .fp-panel,.fp-connect,.fp-help{background:var(--surface);border-radius:16px;border:1px solid var(--border);box-shadow:var(--shadow)}
 .fp-panel{padding:12px 25px}
 .fp-panel>.line:first-child{border:0}

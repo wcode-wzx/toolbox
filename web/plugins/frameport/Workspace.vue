@@ -19,7 +19,7 @@ const menu=[
 </script>
 
 <template>
-  <div class="fp" data-id="frameport">
+  <div class="fp plugin-workspace" data-id="frameport">
     <aside class="plugin-nav fp-nav">
       <div class="plugin-brand"><div class="app-icon"><Camera/></div><h3>Frameport</h3></div>
       <button v-for="m in menu" :class="{separated:m.id==='connect'}" :key="m.id" :aria-current="c.page===m.id?'page':undefined"
@@ -55,8 +55,8 @@ const menu=[
         <button v-else-if="c.error || c.hint" title="关闭提示" @click="c.error=c.hint=''"><X/></button>
       </div>
       <Gallery :key="String(c.local)" v-if="c.page==='local' || c.page==='card'" :c="c"/>
-      <div v-else class="fp-scroll">
-        <div v-if="c.page==='connect'" class="fp-page">
+      <div v-else class="fp-scroll plugin-scroll">
+        <div v-if="c.page==='connect'" class="fp-page plugin-page">
           <header><h1>相机连接</h1>
             <button v-if="!c.info" class="outline" :disabled="!!c.busy || c.transferring" @click="c.loadProfile"><KeyRound/>读取已保存的相机</button>
           </header>
@@ -105,7 +105,7 @@ const menu=[
           </details>
         </div>
 
-        <div v-else-if="c.page==='tasks'" class="fp-page">
+        <div v-else-if="c.page==='tasks'" class="fp-page plugin-page">
           <header><h1>传输任务</h1><button class="outline" @click="c.command('reveal')"><FolderOpen/>打开保存目录</button></header>
           <div v-if="c.job" class="fp-panel">
             <header><h2><ArrowDownUp/>{{c.job.send?'导入像素蛋糕':'下载到本地图库'}}</h2><span :class="{error:c.job.error,live:c.job.phase==='done'}">{{phases[c.job.phase]}}</span></header>
@@ -126,7 +126,7 @@ const menu=[
           <div v-else class="empty"><ArrowDownUp/><h3>暂无传输任务</h3><p>在图库中选择照片后，即可下载或导入像素蛋糕。</p></div>
         </div>
 
-        <div v-else class="fp-page">
+        <div v-else class="fp-page plugin-page">
           <header><h1>偏好设置</h1></header>
           <div class="fp-panel">
             <div class="line"><div><strong>自动连接相机</strong><p>打开 Frameport 时读取钥匙串，掉线后自动重试。</p></div>

@@ -23,7 +23,7 @@ const step=computed(()=>s.progress?.switch)
 </script>
 
 <template>
-  <div class="cx" data-id="codex">
+  <div class="cx plugin-workspace" data-id="codex">
     <aside class="plugin-nav">
       <div class="plugin-brand"><div class="app-icon"><SquareTerminal/></div><div><h3>Codex</h3><p>账号管家</p></div></div>
       <button v-for="item in menu" :key="item.id" :class="{separated:item.id==='settings'}" :aria-current="s.page===item.id?'page':undefined"
@@ -39,8 +39,8 @@ const step=computed(()=>s.progress?.switch)
         </button>
       </div>
     </aside>
-    <main class="cx-scroll" :key="s.page">
-      <div class="cx-page">
+    <main class="cx-scroll plugin-scroll" :key="s.page">
+      <div class="cx-page plugin-page">
         <header>
           <h1>{{title}} <small v-if="m?.demo" class="cx-pill">隔离示例</small></h1>
           <div class="tools">
