@@ -6,6 +6,7 @@ fn main() {
     use tauri::{webview::PageLoadEvent, Manager};
     use toolbox_desktop::{desktop, registry::Shared};
 
+    let distribution = std::env::var("TOOLBOX_TEST_SOURCE").as_deref() == Ok("public");
     let root = tempfile::tempdir().unwrap();
     // Set HOME before starting any threads. Both dirs and the plugin read this
     // path on macOS. Never restore auto-connect profiles from the actual home.
@@ -24,11 +25,13 @@ fn main() {
             assert!(app.path().app_config_dir()?.starts_with(&home));
             let packages = app.path().app_data_dir()?.join("web-plugins");
             assert!(packages.starts_with(&home));
-            plugin_store::fixtures::seed(packages, env!("CARGO_PKG_VERSION"));
+            if !distribution {
+                plugin_store::fixtures::seed(packages, env!("CARGO_PKG_VERSION"));
+            }
             desktop::setup(app)?;
             assert!(app.tray_by_id("toolbox").is_some());
-            std::thread::spawn(|| {
-                std::thread::sleep(Duration::from_secs(30));
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(if distribution { 120 } else { 30 }));
                 eprintln!("Toolbox smoke test timed out");
                 std::process::exit(2);
             });
@@ -73,10 +76,15 @@ fn main() {
                 toolbox_desktop::route(invoke)
             }
         })
-        .on_page_load(|view, page| {
+        .on_page_load(move |view, page| {
             eprintln!("page {:?}", page.event());
             if matches!(page.event(), PageLoadEvent::Finished) {
-                view.eval(include_str!("smoke.js")).unwrap();
+                let script = if distribution {
+                    include_str!("distribution.js")
+                } else {
+                    include_str!("smoke.js")
+                };
+                view.eval(script).unwrap();
             }
         })
         .build(context)

@@ -26,7 +26,7 @@ cargo run --locked --release -p plugin-store --example verify_package -- target/
 
 ## 发布官方插件
 
-将源码合入 main 后，使用 GitHub Actions 中的 **Publish Toolbox plugin**，填写插件 ID 和版本。工作流仅在官方仓库 main 上手动触发，发布过程自动执行。也可通过 GitHub CLI 触发。
+将源码合入 main 后，使用 GitHub Actions 中的 **Publish Toolbox plugin**，填写插件 ID 和版本。勾选 `check_only` 可进行构建演练，不会写入仓库或创建发布。工作流仅在官方仓库 main 上手动触发，发布过程自动执行。也可通过 GitHub CLI 触发。
 
 ```sh
 gh workflow run publish-plugin.yml --ref main -f plugin=dedup -f version=1.0.1
@@ -43,4 +43,10 @@ gh workflow run publish-plugin.yml --ref main -f plugin=dedup -f version=1.0.1
 ```sh
 . ./env.sh
 TOOLBOX_TEST_SOURCE=public cargo test --locked --release -p toolbox-desktop --lib live_distribution -- --ignored --nocapture
+```
+
+macOS 还可用以下命令在临时 HOME 和隐私 WebView 中验证真实公开商店。测试依次点击检查更新、安装、运行和卸载，退出后自动清理。
+
+```sh
+TOOLBOX_TEST_SOURCE=public cargo run --release --locked -p toolbox-desktop --example smoke --features custom-protocol
 ```
