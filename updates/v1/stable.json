@@ -1,8 +1,81 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 1,
-    "artifacts": []
+    "revision": 7,
+    "artifacts": [
+      {
+        "id": "proxygo",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.0.0",
+        "name": "proxygo-1.0.0-macos-aarch64",
+        "size": 2176816,
+        "sha256": "818029290c0e3d7b7061e24562ceef3223a84a91fee3ac4b36c8df2e4d480760",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0ZvVWhVYTd1TG5HaG9HalRQY1pHc2h4akoranJDbU82NHhrd2V3b1laSE9VU21tWkVXQmp0a1ZmdSttY3FPWUZFb29jRm53dVl2UEJLcDRGN2tncXd3PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6cHJveHlnbwl0YXJnZXQ6bWFjb3MtYWFyY2g2NApDY3VhaVlvYk1ac29BeXdUcUk2OGxOQUMreEpGd3MrOS9saGFiSThwUDRPRlNmRk1RK29PQjRDS1BQMW9YNE41VWJHNy9KVmNHN2tESjY5ajlNTHVDQT09Cg==",
+        "notes": "SSH 反向代理隧道、远程镜像源体检与 Docker 配置"
+      },
+      {
+        "id": "frameport",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.0.0",
+        "name": "frameport-1.0.0-macos-aarch64",
+        "size": 8206608,
+        "sha256": "471f82829d5e80e38775c2807e1fe8659d49c15f60c5939b684ac811d44bb67a",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0hROEhjWVlmdlM3UDJkeDJjYnpXWVp1SGliTVB2QWU1RzQ2a3RiOFRtZ0RlUHkyQXZHYzFiOTUweHhydWczMC9SaElWaVVhZXNMaWk5bzZIVmtITHdzPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6ZnJhbWVwb3J0CXRhcmdldDptYWNvcy1hYXJjaDY0Ckc0N2lIaWNoVnFCRWJLYnE4byt5anJvOXY5QWg0cjl4TE0rNU5LUnNBRWJvQ3RJbmFhZEZzV0RVNnBCQnZvWlJqWFp6R21XVk5KR3UyMmIydmFpekNnPT0K",
+        "notes": "索尼 α6700 无线照片同步、选片与导入"
+      },
+      {
+        "id": "codex",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.0.0",
+        "name": "codex-1.0.0-macos-aarch64",
+        "size": 4930240,
+        "sha256": "3043a80c5dfa1fab6ffc71489d6cb2c06dbfdb5593144aad72300665c088a034",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0xvcEsvWVNmM0JmRWtYWkR6WUxObFpHVzd4NkNMLzdwK2xCSFR2TzZnKzY0TWhNdUxnaytZTTVIaEtWNDhRTUFWMDJKNmR2VTRUVjNQRkplK1FEelFnPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6Y29kZXgJdGFyZ2V0Om1hY29zLWFhcmNoNjQKenlSK1daRklmMjZYM1lnR3BaVEs5d0ticDd2ZzJ4K2F5d1hUNEE2Zm01d3RUYkVNWUFCL0Fxem44NUU4dFR6UkxvSmdHY0k0cXN1OEpxOFd4cFFYQkE9PQo=",
+        "notes": "多账号切换、额度查看、工作区快照与恢复"
+      },
+      {
+        "id": "health",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.0.0",
+        "name": "health-1.0.0-macos-aarch64",
+        "size": 1018688,
+        "sha256": "df21223e6f7c14a76758c29c2af77827553384f2d9e3cb4714387d298ec8f775",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05sMHhFWGlaM2FyeHdQUnlxUFFoNzh1UDZJMllueDNpTmkwREkxNG1veXhkd2xjSHR4aFFzZ0RJRno1SFpUZG8rT1pRSE5VWitCOHh4dndjZjNBRHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6aGVhbHRoCXRhcmdldDptYWNvcy1hYXJjaDY0CnNLRzA4Q2ozZWlPQW5iZ25Ddm5QRno4N1pFZmpRQ3k3WXdPZm13UDlhWVhZL1A1Vm0vUVk0OTB4bFQ3ckdsK1d2OUJ0ZnhsWUxudisxOW5BVHRyM0FBPT0K",
+        "notes": "Clash/Mihomo 本机网络、DNS 和分流体检"
+      },
+      {
+        "id": "cache",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.0.0",
+        "name": "cache-1.0.0-macos-aarch64",
+        "size": 933600,
+        "sha256": "3a5e146badb13b59cb575901aaaecbadf90638a3cb709efb2219a07a52c3683b",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL08wSGJpajFQMktxaUVaTzZUWFkxak9nVE43R0tQbVRudlJmL2Q5S21ZUHUvU2p4QTNKZHY2V0twMkxDZDZhNWM3d05ieGFIUzN6dE8rYXVFTjJLM0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6Y2FjaGUJdGFyZ2V0Om1hY29zLWFhcmNoNjQKQ1NDblk0bmxBU3BFYkszT2NmOERUMkI1dkYzKzF3SithTnVhQ3V6TWdsWHNPQlVNcDNobTc1ZThQb3VRSFR6Y2FOZHAxWm9pS3FtUVU4a1I1ZitFQnc9PQo=",
+        "notes": "扫描和清理本机开发工具缓存"
+      },
+      {
+        "id": "toolbox",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.0.0-macos-aarch64.app.tar.gz",
+        "size": 14139438,
+        "sha256": "2255bd69592ed06edf37d587be8aec5f7f0b57b893b4970ffbaf73076acc645c",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JKWkNieU9NM3V1cDlrckRnbmM0UUhWRTJ1Rnp4bHE3dXhaTEVvRk9UL3FrellrTEpVWXpGUURjWFVFV0xoRkh0WkFPVkJXQUdJOE91RUJZYWI2MlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAprQXh4Snp3S0UyYXlkakJQb2RFZlZmVVEwalM0eXNRY2VhUHB2ZkJZZitFM3F3VDcrd1JXeUtLandvdDl6cFJwdGdSclErVThnaGFWMFR0VFp4cnpEZz09Cg==",
+        "notes": "五个原生插件按需启动，支持签名更新、批量安装和逐项回滚。"
+      }
+    ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JxL0FlZEdDem8yM2EyQnVyZHc4QVB0Z0kyd2lZQnJIWEl1N3IrWjRNaWZldzBQU3QxM3l2QUhjRFFFUTYzZjRQY2s0YjNGaE5NbU5LbXZ5cFNyRWdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKTFhtOHBmRnBnWHlGNGRIOXJRY3ZSQU5sTnVLcTA3WXNNYUhJSWE3c0sxWXpYUE9sY0lKb1hDZHJBMFNFTFhmSnN5dnZoVVJXMWtUaDRjb0YwbHloQ2c9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05DY2hNb1h2T3JLQVUzV01oMmJQT0Uya3RTMi81djd3dTdzcEZ0RE1tM3IzQ0w0WDg3cm5ONVhacmFjRHVaVEFzV0t3VVNqWGxDZE1Gd3pKZERkV3c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKak5WM2VXOUpEZmJyRm9ybVAvTVZzb2xMOHBIM1VyelZENXVjTDJCR2Z1azR2REwrRXFCbnI0MlVsWTA1VkxKMDRxWGRFYW1CQTRTZ2VtNFpZMk1yQUE9PQo="
 }
