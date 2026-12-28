@@ -5,7 +5,7 @@
       if (get()) return get()
       await new Promise(r => setTimeout(r, 80))
     }
-    throw Error(name + ' 加载超时 ' + document.body.innerText.slice(0,120))
+    throw Error(name + ' 加载超时 ' + document.body.innerText.slice(-380) + ' img=' + document.querySelector('.fp-view img')?.naturalWidth)
   }
   const expectBlocked = async command => {
     try { await invoke(command) } catch { return }
@@ -44,6 +44,38 @@
     const restored = await invoke('proxygo_list_hosts')
     if (restored.length !== 1) throw Error('重启插件后配置丢失')
     await invoke('proxygo_delete_host', {id:restored[0].host.id})
+    const frameport = document.querySelector('nav.rail a[aria-label="Frameport"]')
+    if (frameport) {
+      const fp = (op,data={}) => invoke('frameport_action',{op,data})
+      const click = async selector => (await wait(() => document.querySelector(selector+':not(:disabled)'),selector)).click()
+      frameport.click()
+      await click('.fp-hero button')
+      await wait(() => document.querySelectorAll('.fp-art img').length===8, '相机缩略图')
+      await click('.fp-photo')
+      await click('.fp-open')
+      await wait(() => document.querySelector('.fp-preview header')?.textContent.includes('960'), '原片预览')
+      await click('.fp-stars button')
+      await click('.fp-preview [title="退出预览"]')
+      await click('.fp-tray .outline')
+      await wait(() => document.querySelector('.fp-panel progress'), '传输队列')
+      document.querySelector('nav.rail a').click()
+      await wait(() => document.querySelector('.home'), '切换插件')
+      await fp('simulate')
+      for (let i=0;i<60;i++) {
+        const status = await fp('status')
+        if (status.job?.phase==='done' && status.revision===1) break
+        await new Promise(r => setTimeout(r,100))
+      }
+      if ((await fp('library')).length!==2) throw Error('后台下载或拍摄同步失败')
+      frameport.click()
+      await click('.fp-nav button')
+      await wait(() => document.querySelectorAll('.fp-art img').length===2, '演示图库')
+      await click('.fp-nav button:nth-of-type(4)')
+      await click('.fp-connect .actions .outline')
+      await wait(() => document.querySelector('.fp-hero button:not(:disabled)'), '断开相机')
+      await invoke('host_configure_plugin',{id:'frameport',enabled:false,startup:false})
+      await expectBlocked('frameport_action')
+    }
     await invoke('smoke_pass')
   } catch(error) {
     await invoke('smoke_fail', {error:String(error)})

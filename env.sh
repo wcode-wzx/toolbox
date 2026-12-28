@@ -6,3 +6,5 @@
 if [ -d /Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk ]; then
   export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 fi
+
+export GOCACHE="${GOCACHE:-$PWD/target/go-cache}"

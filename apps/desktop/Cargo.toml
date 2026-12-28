@@ -20,4 +20,9 @@ tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 
 [features]
+default = ["frameport"]
+frameport = ["dep:plugin-frameport"]
 custom-protocol = ["tauri/custom-protocol"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plugin-frameport = { path = "../../plugins/frameport", optional = true }

@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/plugin-api",
     "plugins/proxygo",
+    "plugins/frameport",
     "apps/desktop",
 ]
 

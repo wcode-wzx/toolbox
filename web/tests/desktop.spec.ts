@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
             case 'host_list_plugins': return [
               {id:'proxygo', name:'ProxyGo', description:'SSH 反向代理隧道、远程镜像源体检、本机 Clash 体检与缓存清理', version:'0.2.1',
                 platforms:['macos','windows'], entry:'proxygo', enabled:true, available:true, startup:true, started:false, background:true},
-              {id:'frameport', name:'Frameport', description:'索尼 α6700 无线照片同步、选片与导入', version:'0.2.0', platforms:['macos'], entry:null},
+              {id:'frameport', name:'Frameport', description:'索尼 α6700 无线照片同步、选片与导入', version:'0.2.0', platforms:['macos'], entry:'frameport', available:true, enabled:true, started:false, background:true},
               {id:'codex', name:'Codex 账号管家', description:'多账号切换、工作区快照与恢复', version:'0.16.0', platforms:['macos','linux'], entry:null}
             ]
             case 'host_startup_settings': return {autostart:false,tray:true}
@@ -32,7 +32,7 @@ test.beforeEach(async ({ page }) => {
     })
   })
   await page.goto('/')
-  await expect(page.getByText('待迁入')).toHaveCount(2)
+  await expect(page.getByText('待迁入')).toHaveCount(1)
 })
 test('home, settings, layout and disable',async ({page},testInfo)=>{
   expect(await commands(page)).toEqual(['host_list_plugins'])
@@ -81,7 +81,7 @@ test('widgets are opt-in and share a read-only summary',async ({page})=>{
   await page.getByRole('link',{name:'首页'}).click()
   await page.getByText('添加小组件',{exact:true}).first().click()
   await page.getByRole('button',{name:'添加',exact:true}).first().click()
-  await page.getByRole('button',{name:'添加',exact:true}).click()
+  await page.getByRole('button',{name:'添加',exact:true}).first().click()
   await page.getByRole('button',{name:'完成'}).click()
   await expect(page.getByText('2 / 4')).toBeVisible()
   await expect(page.getByText('↑ 2.0 KB/s')).toBeVisible()

@@ -4,7 +4,7 @@ Toolbox 是基于 Tauri 2、Rust Workspace 和 Vue 3 的桌面工具箱。首页
 
 ## 本地运行
 
-macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。本机用 `env.sh` 选择 26.5 SDK。
+macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。默认启用 Frameport，还需要 Go 1.27.1+ 和 macOS 13+。仅构建宿主和 ProxyGo 时可使用 `cargo run --locked -p toolbox-desktop --no-default-features`。本机用 `env.sh` 选择 26.5 SDK。
 
 ```sh
 . ./env.sh
@@ -17,10 +17,24 @@ cargo run --locked -p toolbox-desktop
 ## 使用
 
 - 在「管理插件」中调整顺序、固定到侧栏、启用或停用插件，并选择是否随 Toolbox 启动。取消固定后仍能通过首页卡片打开插件。
-- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接和实时流量。「编辑布局」可调整顺序、宽度和移除小组件。两个小组件共用一次状态读取，未启动插件时不会发起连接。
+- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量和 Frameport 的相机状态。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
 - 左下角设置控制浅色、深色、跟随系统和 Toolbox 登录启动。登录启动、插件随宿主启动、每台 SSH 主机的自动连接分别管理。
 - 首次使用时，没有显式启动偏好的 ProxyGo 会根据原有自动连接配置判断是否随宿主启动。未启动的插件在首次打开时启动。手动停用会结束隧道、停止监控、卸载页面，并保留已保存的配置。
 - 切换菜单保留已打开页面和草稿。隐藏工作区暂停页面轮询，Rust 后台任务继续执行。托盘可用时关闭窗口隐藏应用，通过托盘退出。正在写入远程配置、清理缓存或执行本机体检时，请等该操作完成再停用或退出。
+
+## Frameport
+
+- 在插件菜单打开「相机连接」即可体验演示相机，生成的 JPEG 保存到 `~/Pictures/Frameport-Demo`。点击「模拟拍一张」可验证自动同步。导入像素蛋糕会实际打开应用，演示相机也一样。
+- 真实机身与 Mac 接入同一 Wi-Fi，开启访问身份验证和电脑遥控，插入可写的卡。搜索或手填局域网 IPv4，使用机身显示的用户名、密码与 SHA256 指纹登录。将保存目的地设为「目的地 + 拍摄装置」可开启自动同步。旧固件读卡会暂停拍摄，点「返回拍摄」恢复。传输结束后旧固件会自动退出读卡。
+- 选片支持按日期、文件名和格式筛选。双击或空格预览，方向键翻页，F 切换全屏，P 喜欢，X 废片，数字键 0 至 5 评分。Shift 连选，⌘ A 全选已加载结果，⌘ Enter 导入所选，⌘ Shift Enter 导入筛选结果中喜欢的照片。选片标记不会修改原片。
+- RAW 与 JPEG 或 HEIF 可配对显示。顶部筛选卡片，底部选择实际传输的文件格式。无线删除需要机身支持，会列出全部关联文件并再次校验，确认后无法撤销。导入像素蛋糕通过 macOS 发送打开文件请求，请到目标项目确认结果。
+- 切换插件、关闭窗口到托盘期间，Rust 继续接收照片和执行传输。暂停、取消在文件边界生效，已归档文件保留。队列在内存中，未完成时会阻止正常停用和退出。掉线后需重新发起中断的下载，「待核对」基于断线前已读取的列表和本地文件比对。
+- 真实图库沿用 `~/Pictures/Frameport/YYYY-MM-DD/`，缩略图和原片缓存沿用 `~/Library/Caches/app.frameport.desktop/photos-v1/`，上限 10 GiB。连接页可手动读取旧版钥匙串记录，忘记相机会一并移除独立版保存的凭据。自动连接默认关闭，开启后在首次打开工作区时连接，页面可见时自动重试。
+- 独立版与 Toolbox 的 WebView 存储分开。先退出独立版，再到「偏好设置 → 导入标记」读取旧版 WebKit 的喜欢、废片和星级，只添加缺少的记录。旧版偏好开关不自动导入。请避免两款应用同时操作同一台相机。
+
+## macOS 打包
+
+在仓库根目录执行 `scripts/package-macos.sh`，需要 Python 3 和系统签名工具。产物位于 `target/release/bundle/macos/Toolbox.app`。脚本从本次 Cargo 构建定位对应架构的 Go 相机桥，复制到 `Contents/MacOS`，加入局域网用途说明和依赖许可，执行本地临时签名及校验。可传入 `debug` 生成调试包。直接使用 Tauri 默认打包流程会缺少相机桥。
 
 ## 结构
 
@@ -30,6 +44,8 @@ cargo run --locked -p toolbox-desktop
 | `apps/desktop/src/registry.rs`、`lib.rs` | 内置插件注册、平台筛选、状态持久化、命令分发 |
 | `crates/plugin-api` | PluginManifest、PluginRuntime、PluginStatus |
 | `plugins/proxygo` | SSH、镜像源、体检、缓存清理、后台监控和小组件摘要 |
+| `plugins/frameport` | Go 相机桥、钥匙串、图库和缓存、后台同步与传输队列 |
+| `web/plugins/frameport` | Vue 工作区、图库、预览、选片与相机状态小组件 |
 | `web/src` | Vue、TypeScript、Pinia、Vue Router、主题和宿主界面 |
 | `web/plugins/proxygo` | 插件入口、工作区、业务页面及小组件 |
 
@@ -52,15 +68,16 @@ ProxyGo 的 Vue 工作区通过 Shadow DOM 保留现有业务表单和 JavaScrip
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+(cd plugins/frameport/bridge && go test -mod=readonly ./...)
 cargo build --locked -p toolbox-desktop --features custom-protocol
 npm run build --prefix web
 (cd web && npx playwright install chromium && npm test)
 cargo run --locked -p toolbox-desktop --example smoke --features custom-protocol
 ```
 
-Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测试默认跳过。已安装 Chromium 时可设置 `TOOLBOX_CHROMIUM` 指向可执行文件，跳过 Playwright 的浏览器下载。macOS 原生 smoke 使用临时 HOME 和隐私 WebView，短暂打开测试窗口，检查托盘关窗与恢复、命令路由、临时主机保存和删除、插件停用与重启，不连接真实 SSH 服务器。
+Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测试默认跳过。已安装 Chromium 时可设置 `TOOLBOX_CHROMIUM` 指向可执行文件，跳过 Playwright 的浏览器下载。macOS 原生 smoke 使用临时 HOME 和隐私 WebView，短暂打开测试窗口，检查托盘关窗与恢复、命令路由、临时主机保存和删除、插件停用与重启，并使用演示相机检查高清预览、后台传输和临时图库。测试不连接真实 SSH 服务器、相机或钥匙串。
 
 ## 迁移边界
 
 - ProxyGo 已接入。后续可在工作区内部按业务模块继续将原有控制器改写为 Vue 组件。
-- Frameport 和 Codex 账号管家仅显示待迁入卡片。Frameport 接入前需处理 Go bridge 打包、钥匙串、选片标记和后台下载队列。Codex 接入前需抽取核心逻辑，保留写锁、备份和恢复流程，并设计敏感命令的调用隔离。
+- Frameport 已作为 macOS 内置插件接入。Codex 账号管家仅显示待迁入卡片。Codex 接入前需抽取核心逻辑，保留写锁、备份和恢复流程，并设计敏感命令的调用隔离。

@@ -121,12 +121,20 @@ fn builtins() -> Vec<Plugin> {
             Arc::new(plugin_proxygo::invoke_handler()),
             plugin_proxygo::default_startup,
         ),
+        #[cfg(all(target_os = "macos", feature = "frameport"))]
+        Plugin::builtin(
+            plugin_frameport::manifest(),
+            plugin_frameport::install,
+            Arc::new(plugin_frameport::invoke_handler()),
+            || false,
+        ),
+        #[cfg(not(all(target_os = "macos", feature = "frameport")))]
         Plugin::catalog(PluginManifest {
             id: "frameport",
             name: "Frameport",
             version: "0.2.0",
             description: "索尼 α6700 无线照片同步、选片与导入",
-            entry: None,
+            entry: Some("frameport"),
             platforms: vec![Platform::Macos],
             capabilities: vec!["camera", "credentials", "background-sync"],
             background: true,
@@ -350,7 +358,7 @@ mod tests {
         for cmd in [
             "list_hosts",
             "unknown_test",
-            "frameport_open",
+            "frameport_action",
             "codex_scan",
             "proxygo_list_hosts",
         ] {
@@ -458,10 +466,10 @@ mod tests {
     fn catalog_and_unsupported_platforms_ignore_saved_enabled_flag() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("plugins.json");
-        fs::write(&path, r#"{"frameport":{"enabled":true,"startup":true}}"#).unwrap();
+        fs::write(&path, r#"{"codex":{"enabled":true,"startup":true}}"#).unwrap();
         let mut registry = Registry::load(path);
-        assert!(registry.plugin_mut("frameport").is_err());
-        assert!(!registry.plugins[1].info.options.enabled);
+        assert!(registry.plugin_mut("codex").is_err());
+        assert!(!registry.plugins[2].info.options.enabled);
         let mut manifest = plugin_proxygo::manifest();
         manifest.platforms.clear();
         let p = Plugin::builtin(

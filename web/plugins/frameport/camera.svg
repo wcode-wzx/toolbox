@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="540" height="354" viewBox="0 0 540 354">
+<defs>
+ <linearGradient id="body" x2=".15" y2="1"><stop stop-color="#616365"/><stop offset=".17" stop-color="#303135"/><stop offset="1" stop-color="#161618"/></linearGradient>
+ <linearGradient id="steel" x2=".72" y2="1"><stop stop-color="#272829"/><stop offset=".36" stop-color="#7b7d7d"/><stop offset=".59" stop-color="#29292c"/><stop offset="1" stop-color="#101014"/></linearGradient>
+ <linearGradient id="grip"><stop stop-color="#161616"/><stop offset=".25" stop-color="#404145"/><stop offset=".76" stop-color="#2e2f31"/><stop offset="1" stop-color="#131315"/></linearGradient>
+ <radialGradient id="lens" cx=".38" cy=".33" r=".68"><stop stop-color="#334554"/><stop offset=".33" stop-color="#111c2c"/><stop offset=".59" stop-color="#15202b"/><stop offset=".8" stop-color="#253839"/><stop offset="1" stop-color="#0c1013"/></radialGradient>
+ <radialGradient id="shadow"><stop stop-color="#1a1410" stop-opacity=".3"/><stop offset="1" stop-color="#413629" stop-opacity="0"/></radialGradient>
+ <pattern id="rubber" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0h1v1H0zM2 2h1v1H2z" fill="#aaa" opacity=".32"/></pattern>
+ <pattern id="teeth" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 0v4" stroke="#848484" stroke-width="1.3"/></pattern>
+ <path id="top" d="M193 189a104 104 0 0 1 208 0"/>
+ <path id="bot" d="M182 189a115 115 0 0 0 230 0"/>
+</defs>
+<ellipse cx="268" cy="319" rx="257" ry="27" fill="url(#shadow)"/>
+<path d="M41 125h-9q-12 0-12 12v8q0 10 12 10h12M491 99h12q10 0 10 10v7q0 10-10 10h-13" stroke="#292929" stroke-width="8" fill="none"/>
+<rect x="129" y="39" width="74" height="38" rx="7" fill="#18181a"/>
+<rect x="130" y="42" width="72" height="17" fill="url(#teeth)"/>
+<rect x="247" y="44" width="71" height="27" rx="4" fill="url(#body)"/>
+<rect x="424" y="37" width="52" height="43" rx="4" fill="#17181a"/>
+<path d="M42 84q0-25 24-25h410q24 0 24 24v191q0 20-20 20H62q-20 0-20-20Z" fill="url(#body)" stroke="#161619" stroke-width="3"/>
+<path d="M44 103h453v174q0 14-20 14H60q-16 0-16-16Z" fill="url(#rubber)"/>
+<path d="M44 105h453M44 283h453" stroke="#121214" stroke-width="2"/>
+<rect x="44" y="73" width="82" height="25" rx="9" fill="#0d0e11"/>
+<rect x="53" y="65" width="59" height="15" rx="6" fill="url(#steel)"/>
+<path id="g" d="M36 136q0-36 34-36h47q38 0 35 37l-5 54q0 24 12 51v32q0 24-24 24H62q-26 0-26-22Z" fill="url(#grip)" stroke="#17171a" stroke-width="3"/>
+<use href="#g" style="mix-blend-mode:screen" opacity=".22"/>
+<rect x="46" y="116" width="93" height="157" rx="20" fill="url(#rubber)"/>
+<rect x="57" y="121" width="73" height="23" rx="7" fill="#0a0a0c"/><rect x="62" y="125" width="64" height="15" rx="4" fill="url(#teeth)"/>
+<circle cx="180" cy="83" r="9" fill="#070709" stroke="#777"/><circle cx="178" cy="81" r="3" fill="#594238"/>
+<text x="448" y="95" fill="#f1f1ee" font-size="34" font-family="Helvetica">α</text>
+<text x="445" y="129" fill="#b4b4b5" font-size="13" font-family="Helvetica">6700</text>
+<circle cx="445" cy="250" r="12" fill="#161719" stroke="#444"/>
+<g transform="translate(297 189)">
+ <circle r="136" fill="#101012"/><circle r="132" fill="url(#steel)"/><circle r="128" fill="#141414" stroke="#df672a" stroke-width="4"/>
+ <circle r="123" fill="#262729" stroke="#090a0c" stroke-width="6"/><circle r="120" stroke="#747474" stroke-width="4" stroke-dasharray="1 2" fill="#1c1d21"/>
+ <circle r="99" fill="#090909" stroke="#333" stroke-width="2"/><circle r="92" fill="url(#steel)"/><circle r="90" fill="#101114"/>
+ <circle r="85" fill="url(#lens)" stroke="#272832" stroke-width="3"/>
+ <circle r="64" fill="none" stroke="#547088" opacity=".36"/><circle r="59" fill="#080d14" stroke="#14252f" stroke-width="4"/>
+ <circle r="43" fill="url(#lens)" stroke="#2f404b" stroke-width="1.4"/><circle r="29" fill="#03050a"/>
+ <path d="M-76-18A78 78 0 0 1 12-77L-3-56Q-47-48-57-9Z" fill="#a2c3db" opacity=".24"/>
+ <path d="M-24-27Q-2-39 18-26L6-9L-16-12Z" fill="#a3bbf9" opacity=".19"/>
+ <path d="M31 59Q54 44 64 15L76 25Q67 55 38 70Z" fill="#b4d894" opacity=".16"/>
+ <circle cx="-30" cy="-43" r="8" fill="#d4e8ff" opacity=".26"/><circle cx="16" cy="28" r="5" fill="#b98cc9" opacity=".45"/>
+</g>
+<g fill="#c2c1bf" font-size="10" font-family="Helvetica" letter-spacing="2" text-anchor="middle">
+<text><textPath href="#top" startOffset="50%">E MOUNT　 •　 APS-C</textPath></text>
+<text><textPath href="#bot" startOffset="50%">16–50mm　 1:3.5–5.6</textPath></text></g>
+</svg>
