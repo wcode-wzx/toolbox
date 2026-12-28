@@ -2,15 +2,17 @@
 
 Toolbox 是一款基于 **Tauri 2、Rust 和 Vue 3** 的插件式桌面工具箱。首页集中管理插件和小组件，每个工具都有独立的工作区。侧栏的任务中心可以查看各插件的后台任务和运行状态。
 
+[下载 macOS Apple Silicon 版](https://github.com/wcode-wzx/toolbox/releases/tag/v1.0.0) · 需要 macOS 13 或更高版本。v1.0.0 使用本地临时签名，未经 Apple 公证，首次打开可能被系统拦截。请核对发布页和 SHA-256。
+
 ## 整体架构
 
-Toolbox 采用桌面宿主与内置插件协作的方式。Rust 后端通过 Cargo Workspace 组织，Vue 前端按需加载各插件的页面和小组件。各插件的 Vue 工作区共享同一个 WebView。本机体检和缓存清理以独立原生进程运行，其余三个原生工具在宿主内运行。独立 Web 文本工具使用宿主提供的界面，在 WebAssembly 沙箱内按需运行。
+Toolbox 采用桌面宿主与内置插件协作的方式。Rust 后端通过 Cargo Workspace 组织，Vue 前端按需加载各插件的页面和小组件。各插件的 Vue 工作区共享同一个 WebView。五个原生插件分别在独立进程中按需运行，宿主通过标准输入输出转发命令和状态。独立 Web 文本工具使用宿主提供的界面，在 WebAssembly 沙箱内按需运行。
 
 | 模块 | 职责 |
 | --- | --- |
 | [桌面宿主](apps/desktop/src/) | 管理窗口和托盘，检查平台支持，负责插件启停、命令分发和退出协调。 |
 | [插件接口](crates/plugin-api/src/lib.rs) | 通过 `PluginManifest` 声明插件信息和支持平台，通过 `PluginRuntime` 统一启动、状态查询和关闭流程。 |
-| [更新中心](updates/README.md) | 从 GitHub 获取签名清单，管理主程序及独立原生插件的下载、安装和回滚。 |
+| [更新中心](updates/README.md) | 从 GitHub 获取签名清单，批量校验、更新和逐项回滚主程序及原生插件。 |
 | [插件商店](registry/README.md) | 在同一仓库维护官方和社区清单。商店按需读取 GitHub 索引，检查版本、兼容性和权限，管理 Web 工具的安装、更新、回滚和卸载。 |
 | [公共界面](web/src/) | 使用 Vue 3、TypeScript、Pinia 和 Vue Router 管理导航、主题、工作区缓存、任务中心和运行诊断。 |
 | [插件后端](plugins/) 与 [插件界面](web/plugins/) | 每个原生工具用相同的 ID 对应一个 Rust 包和一套 Vue 页面，自行管理业务逻辑、数据和后台任务。 |

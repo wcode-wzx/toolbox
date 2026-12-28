@@ -163,7 +163,7 @@ impl Drop for StreamGuard {
 
 pub struct Relay {
     pub port: u16,
-    listener: tauri::async_runtime::JoinHandle<()>,
+    listener: tokio::task::JoinHandle<()>,
     traffic: Arc<Traffic>,
     closed: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -179,15 +179,15 @@ impl Relay {
             ));
         }
         socket.set_nonblocking(true)?;
-        let runtime = tauri::async_runtime::handle();
-        let _context = runtime.inner().enter();
+        let runtime = crate::executor();
+        let _context = runtime.enter();
         let socket = TcpListener::from_std(socket)?;
         let host = proxy.host.trim_matches(['[', ']']).to_owned();
         let proxy_port = proxy.port;
         let stats = traffic.clone();
         let closed = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stopped = closed.clone();
-        let listener = tauri::async_runtime::spawn(async move {
+        let listener = tokio::spawn(async move {
             static NEXT_ID: AtomicU64 = AtomicU64::new(1);
             loop {
                 let client = match socket.accept().await {

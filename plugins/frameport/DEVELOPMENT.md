@@ -2,6 +2,10 @@
 
 [使用说明](README.md) · [版本记录](CHANGELOG.md) · [通用开发规范](../../docs/plugins.md)
 
+## 独立进程
+
+`plugin-frameport` 使用 [协议 v1](../../crates/native-runtime/src/lib.rs)。标准输出专供 JSON 消息，日志不能混入。签名插件内嵌对应架构的 Go 相机桥。隐藏窗口时由宿主通知插件恢复读卡状态。更新前请结束传输并断开相机。 执行 `scripts/test-updates.sh` 验证批量更新和恢复。
+
 ## 构建与模块
 
 宿主通过 `frameport` 特性在 macOS 上集成插件。[构建脚本](build.rs)调用 Go 1.27.1 或更高版本，按目标架构构建[相机桥](bridge/)。打包时使用仓库的 [macOS 打包脚本](../../scripts/package-macos.sh)，确保相机桥、许可和签名一起进入应用包。

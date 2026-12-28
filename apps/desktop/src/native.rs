@@ -8,12 +8,37 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 use toolbox_updater::{atomic, Signed};
 
-pub const IDS: [&str; 2] = ["health", "cache"];
+pub const IDS: [&str; 5] = ["proxygo", "frameport", "codex", "health", "cache"];
+pub fn supported(id: &str) -> bool {
+    IDS.contains(&id)
+        && manifest(id).supports_current_platform()
+        && match id {
+            "frameport" => cfg!(feature = "frameport"),
+            "codex" => cfg!(feature = "codex"),
+            _ => true,
+        }
+}
+pub fn proxy_startup() -> bool {
+    let Some(path) = dirs::config_dir().map(|d| d.join("proxygo/config.json")) else {
+        return false;
+    };
+    match fs::read(path) {
+        Ok(data) => serde_json::from_slice::<Value>(&data).map_or(true, |v| {
+            v["hosts"]
+                .as_array()
+                .is_none_or(|hosts| hosts.iter().any(|h| h["auto_connect"] == true))
+        }),
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
+}
 pub fn manifest(id: &str) -> PluginManifest {
     match id {
+        "proxygo" => native_runtime::proxygo(env!("BUNDLED_PROXYGO_VERSION")),
+        "frameport" => native_runtime::frameport(env!("BUNDLED_FRAMEPORT_VERSION")),
+        "codex" => native_runtime::codex(env!("BUNDLED_CODEX_VERSION")),
         "health" => native_runtime::health(env!("BUNDLED_HEALTH_VERSION")),
         "cache" => native_runtime::cache(env!("BUNDLED_CACHE_VERSION")),
         _ => unreachable!(),
@@ -42,6 +67,8 @@ struct Selection {
     previous: Option<Signed>,
     previous_version: Option<String>,
     removed: bool,
+    #[serde(default)]
+    baseline: Option<String>,
 }
 
 pub struct Slot {
@@ -91,6 +118,22 @@ impl Slot {
         if let Some(signed) = &slot.selection.current {
             if slot.verified_path(signed).is_err() {
                 slot.recover();
+            } else if !slot.removed()
+                && slot.selection.baseline.as_deref() != Some(slot.manifest.version)
+            {
+                // A newer bundle can supersede a version pinned by an older
+                // host. Keep the validated binary as a reversible migration.
+                let bundled = semver::Version::parse(slot.manifest.version).expect("Cargo version");
+                if slot.checked(signed).is_ok_and(|a| a.version < bundled) {
+                    let next = Selection {
+                        previous: Some(signed.clone()),
+                        previous_version: Some(slot.version()),
+                        ..Default::default()
+                    };
+                    if slot.persist(next).is_err() {
+                        slot.fault = Some("无法迁移版本记录，继续使用原插件".into());
+                    }
+                }
             }
         }
         slot
@@ -136,7 +179,7 @@ impl Slot {
         a.verify(&self.key, &fs::read(&path).map_err(|_| "插件文件缺失")?)?;
         Ok((path, a.version.to_string()))
     }
-    fn spawn(&self, selection: Option<&Signed>) -> Result<Client, String> {
+    fn spawn(&self, selection: Option<&Signed>, probe: bool) -> Result<Client, String> {
         let (path, version) = if let Some(signed) = selection {
             self.verified_path(signed)?
         } else {
@@ -149,6 +192,7 @@ impl Slot {
             &self.manifest,
             &version,
             self.signal.clone(),
+            probe,
             move |progress| {
                 if let Some(app) = &app {
                     if cache {
@@ -157,15 +201,30 @@ impl Slot {
                 }
             },
         )?;
-        let (cmd, args) = if cache {
-            ("ping", Value::Null)
-        } else {
-            ("health_overview", Value::Null)
-        };
-        client.request(cmd, args)?.wait()?;
+        // Probes never connect a tunnel, start a camera or read the account store.
+        match self.manifest.id {
+            "health" => {
+                client.request("health_overview", Value::Null)?.wait()?;
+            }
+            "proxygo" => {
+                client.request("proxygo_overview", Value::Null)?.wait()?;
+            }
+            "frameport" => {
+                client
+                    .request("frameport_action", serde_json::json!({"op":"status"}))?
+                    .wait()?;
+            }
+            "codex" => {
+                client
+                    .request("codex_action", serde_json::json!({"op":"overview"}))?
+                    .wait()?;
+            }
+            _ => {}
+        }
         Ok(client)
     }
-    fn persist(&mut self, next: Selection) -> Result<(), String> {
+    fn persist(&mut self, mut next: Selection) -> Result<(), String> {
+        next.baseline = Some(self.manifest.version.into());
         atomic(
             &self.root.join("active.json"),
             &serde_json::to_vec(&next).map_err(|e| e.to_string())?,
@@ -190,7 +249,7 @@ impl Slot {
     fn recover(&mut self) {
         let mut next = Selection::default();
         if let Some(old) = self.selection.previous.as_ref() {
-            if self.spawn(Some(old)).is_ok() {
+            if self.spawn(Some(old), true).is_ok() {
                 next.current = Some(old.clone())
             }
         }
@@ -206,17 +265,20 @@ impl Slot {
         if self.client.as_ref().is_some_and(Client::alive) {
             return Ok(());
         }
-        let mut result = self.spawn(self.selection.current.as_ref());
+        let mut result = self.spawn(self.selection.current.as_ref(), false);
         if result.is_err() && self.selection.current.is_some() {
             self.recover();
-            result = self.spawn(self.selection.current.as_ref());
+            result = self.spawn(self.selection.current.as_ref(), false);
         }
         self.client = Some(result?);
         Ok(())
     }
     fn idle(&self) -> Result<(), String> {
         if let Some(client) = &self.client {
-            client.idle()?
+            client.idle()?;
+            if client.alive() && matches!(self.manifest.id, "proxygo" | "frameport" | "codex") {
+                client.request("can_shutdown", Value::Null)?.wait()?;
+            }
         }
         Ok(())
     }
@@ -240,7 +302,12 @@ impl Slot {
             .as_ref()
             .is_some_and(|c| matches!(c.status(), PluginStatus::Running(_)))
         {
-            return Err("请先停止定时监测再切换版本".into());
+            return Err(match self.manifest.id {
+                "proxygo" => "请先断开所有隧道再切换版本",
+                "frameport" => "请先断开相机再切换版本",
+                _ => "请先停止定时监测再切换版本",
+            }
+            .into());
         }
         Ok(())
     }
@@ -250,7 +317,7 @@ impl Slot {
         let candidate = if next.removed {
             None
         } else {
-            Some(self.spawn(next.current.as_ref())?)
+            Some(self.spawn(next.current.as_ref(), true)?)
         };
         self.switchable()?;
         self.persist(next)?;
@@ -275,6 +342,7 @@ impl Slot {
             previous: self.selection.current.clone(),
             previous_version: Some(current),
             removed: false,
+            baseline: None,
         };
         let result = self.switch(next);
         if result.is_err() {
@@ -331,7 +399,7 @@ impl PluginRuntime for Runtime {
     }
 }
 
-pub struct Hub([Runtime; 2]);
+pub struct Hub([Runtime; IDS.len()]);
 impl Hub {
     pub fn new(app: &AppHandle, root: &Path, key: &str) -> Self {
         let dir = bundled_dir();
@@ -359,50 +427,74 @@ pub fn cache(app: &AppHandle) -> Box<dyn PluginRuntime> {
     Box::new(app.state::<Hub>().runtime("cache").clone())
 }
 
-async fn call(hub: State<'_, Hub>, id: &str, command: &str, args: Value) -> Result<Value, String> {
-    let pending = {
-        let mut slot = hub.slot(id);
-        if slot.client.is_none() {
-            return Err("插件未启动".into());
+pub fn proxygo(app: &AppHandle) -> Box<dyn PluginRuntime> {
+    Box::new(app.state::<Hub>().runtime("proxygo").clone())
+}
+pub fn frameport(app: &AppHandle) -> Box<dyn PluginRuntime> {
+    Box::new(app.state::<Hub>().runtime("frameport").clone())
+}
+pub fn codex(app: &AppHandle) -> Box<dyn PluginRuntime> {
+    Box::new(app.state::<Hub>().runtime("codex").clone())
+}
+
+pub fn hidden(app: &AppHandle) {
+    let runtime = app.state::<Hub>().runtime("frameport").clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(client) = &runtime.0.lock().unwrap().client {
+            let _ = client.request("frameport_hidden", Value::Null);
         }
-        slot.start()?;
-        slot.client.as_ref().unwrap().request(command, args)?
+    });
+}
+
+// The registry already checked the command against the manifest and current
+// enablement. No arbitrary command names or target paths come from arguments.
+pub fn dispatch(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    let view = invoke.message.webview();
+    if view.label() != "main" {
+        invoke.resolver.reject("仅主窗口可调用原生插件");
+        return true;
+    }
+    let command = invoke.message.command().to_owned();
+    let tauri::ipc::InvokeBody::Json(args) = invoke.message.payload() else {
+        invoke.resolver.reject("插件参数必须为 JSON");
+        return true;
     };
-    tauri::async_runtime::spawn_blocking(move || pending.wait())
+    #[cfg(target_os = "macos")]
+    if command == "frameport_fullscreen" {
+        let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool =
+            tauri::generate_handler![frameport_fullscreen];
+        return handler(invoke);
+    }
+    let Some((id, _)) = command.split_once('_') else {
+        invoke.resolver.reject("无效命令");
+        return true;
+    };
+    let runtime = view.state::<Hub>().runtime(id).clone();
+    let args = args.clone();
+    invoke.resolver.respond_async(async move {
+        let result = tauri::async_runtime::spawn_blocking(move || -> Result<Value, String> {
+            let pending = {
+                let mut slot = runtime.0.lock().map_err(|_| "插件状态不可用")?;
+                if slot.client.is_none() {
+                    return Err("插件未启动".into());
+                }
+                slot.start()?;
+                slot.client.as_ref().unwrap().request(&command, args)?
+            };
+            pending.wait()
+        })
         .await
-        .map_err(|_| "插件任务中断")?
+        .map_err(|_| tauri::ipc::InvokeError::from("插件任务中断"))?;
+        result.map_err(Into::into)
+    });
+    true
 }
+#[cfg(target_os = "macos")]
 #[tauri::command]
-pub async fn health_action(hub: State<'_, Hub>, request: Value) -> Result<Value, String> {
-    call(
-        hub,
-        "health",
-        "health_action",
-        serde_json::json!({"request":request}),
-    )
-    .await
-}
-#[tauri::command]
-pub async fn health_overview(hub: State<'_, Hub>) -> Result<Value, String> {
-    call(hub, "health", "health_overview", Value::Null).await
-}
-#[tauri::command]
-pub async fn cache_scan(hub: State<'_, Hub>) -> Result<Value, String> {
-    call(hub, "cache", "cache_scan", Value::Null).await
-}
-#[tauri::command]
-pub async fn cache_cancel(hub: State<'_, Hub>) -> Result<Value, String> {
-    call(hub, "cache", "cache_cancel", Value::Null).await
-}
-#[tauri::command]
-pub async fn cache_clean(hub: State<'_, Hub>, request: Value) -> Result<Value, String> {
-    call(
-        hub,
-        "cache",
-        "cache_clean",
-        serde_json::json!({"request":request}),
-    )
-    .await
+fn frameport_fullscreen(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    window
+        .set_simple_fullscreen(enabled)
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

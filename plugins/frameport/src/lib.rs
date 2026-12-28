@@ -3,7 +3,7 @@
 
 mod runtime;
 mod transfer;
-pub use runtime::{install, invoke_handler, manifest};
+pub use runtime::{manifest, serve};
 mod cache;
 mod credentials;
 mod legacy;
@@ -30,6 +30,7 @@ struct Photo {
 }
 
 struct Bridge {
+    _directory: tempfile::TempDir,
     child: Child,
     reader: BufReader<ChildStdout>,
     lost: bool,
@@ -38,13 +39,16 @@ struct Bridge {
 }
 impl Bridge {
     fn start() -> Result<Self> {
-        let exe = std::env::current_exe()?;
-        let bundled = exe.with_file_name("frameport-bridge");
-        let path = if exe.parent().is_some_and(|p| p.ends_with("Contents/MacOS")) {
-            bundled
-        } else {
-            PathBuf::from(env!("OUT_DIR")).join("frameport-bridge")
-        };
+        // Ship the exact bridge in the signed plugin. Never search PATH or
+        // trust a neighbouring executable when loading a downloaded worker.
+        use std::os::unix::fs::PermissionsExt;
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("frameport-bridge");
+        std::fs::write(
+            &path,
+            include_bytes!(concat!(env!("OUT_DIR"), "/frameport-bridge")),
+        )?;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
         let mut child = Command::new(&path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -52,6 +56,7 @@ impl Bridge {
             .map_err(|e| format!("无法启动相机桥 {}，{e}", path.display()))?;
         let reader = BufReader::new(child.stdout.take().unwrap());
         Ok(Self {
+            _directory: directory,
             child,
             reader,
             lost: false,

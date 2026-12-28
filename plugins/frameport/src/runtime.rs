@@ -1,24 +1,14 @@
 use crate::{App, Status};
-use plugin_api::{Platform, PluginManifest, PluginRuntime, PluginStatus};
+use plugin_api::{PluginRuntime, PluginStatus};
 use serde_json::Value;
 use std::{
     sync::{atomic::Ordering, Arc},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager, State};
 
-pub fn manifest() -> PluginManifest {
-    PluginManifest {
-        id: "frameport",
-        name: "Frameport",
-        version: env!("CARGO_PKG_VERSION"),
-        description: "索尼 α6700 无线照片同步、选片与导入",
-        entry: Some("frameport"),
-        platforms: vec![Platform::Macos],
-        capabilities: vec!["camera", "credentials", "background-sync"],
-        background: true,
-    }
+pub fn manifest() -> plugin_api::PluginManifest {
+    native_runtime::frameport(env!("CARGO_PKG_VERSION"))
 }
 
 struct Frameport {
@@ -35,29 +25,20 @@ impl App {
     }
 }
 
-pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
+pub fn serve() -> Result<(), String> {
+    let (signal, rx) = plugin_api::StatusSignal::channel();
     let state = Arc::new(App {
-        signal: app.state::<plugin_api::StatusSignal>().inner().clone(),
-        ..App::default()
+        signal,
+        ..Default::default()
     });
-    app.manage(state.clone());
-    // A hidden WebView can suspend before sending its visibility callback.
-    // Run the fallback under the camera worker's operations lock, never on the UI thread.
-    if let Some(window) = app.get_webview_window("main") {
-        let camera = Arc::downgrade(&state);
-        window.on_window_event(move |event| {
-            if matches!(event, tauri::WindowEvent::CloseRequested { .. }) {
-                if let Some(state) = camera.upgrade() {
-                    state.resume_requested.store(true, Ordering::Release);
-                    state.wake_worker();
-                }
-            }
-        });
-    }
-    Box::new(Frameport {
-        state,
-        worker: None,
-    })
+    native_runtime::serve(
+        Frameport {
+            state,
+            worker: None,
+        },
+        manifest(),
+        rx,
+    )
 }
 
 impl PluginRuntime for Frameport {
@@ -189,42 +170,43 @@ impl PluginRuntime for Frameport {
     }
 }
 
-#[tauri::command(rename = "frameport_action")]
-async fn action(state: State<'_, Arc<App>>, op: String, data: Value) -> Result<Value, String> {
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let result = state.request(&op, data).map_err(|e| e.to_string());
-        if matches!(
-            op.as_str(),
-            "demo"
-                | "connect"
-                | "disconnect"
-                | "sync"
-                | "list"
-                | "more"
-                | "resume"
-                | "enqueue"
-                | "pause"
-                | "continue"
-                | "cancel"
-                | "simulate"
-        ) || (result.is_err() && op != "status")
-        {
-            state.wake_worker();
+impl native_runtime::Worker for Frameport {
+    fn prepare(&self, command: &str, args: &Value) -> Result<Option<native_runtime::Job>, String> {
+        if command != "frameport_action" {
+            return Ok(None);
         }
-        result
-    })
-    .await
-    .map_err(|_| "相机任务异常中断".to_owned())?
-}
-
-#[tauri::command(rename = "frameport_fullscreen")]
-fn fullscreen(window: tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
-    window
-        .set_simple_fullscreen(enabled)
-        .map_err(|e| e.to_string())
-}
-
-pub fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![action, fullscreen]
+        let op = args["op"].as_str().ok_or("缺少相机操作")?.to_owned();
+        let data = args["data"].clone();
+        let state = self.state.clone();
+        Ok(Some(Box::new(move || {
+            let result = state.request(&op, data).map_err(|e| e.to_string());
+            if matches!(
+                op.as_str(),
+                "demo"
+                    | "connect"
+                    | "disconnect"
+                    | "sync"
+                    | "list"
+                    | "more"
+                    | "resume"
+                    | "enqueue"
+                    | "pause"
+                    | "continue"
+                    | "cancel"
+                    | "simulate"
+            ) || (result.is_err() && op != "status")
+            {
+                state.wake_worker();
+            }
+            result
+        })))
+    }
+    fn call(&self, command: &str, _: Value) -> Result<Value, String> {
+        if command != "frameport_hidden" {
+            return Err("未知相机命令".into());
+        }
+        self.state.resume_requested.store(true, Ordering::Release);
+        self.state.wake_worker();
+        Ok(Value::Null)
+    }
 }

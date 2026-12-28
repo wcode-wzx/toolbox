@@ -128,69 +128,33 @@ impl Plugin {
 }
 
 fn builtins() -> Vec<Plugin> {
-    vec![
-        Plugin::builtin(
-            plugin_proxygo::manifest(),
-            plugin_proxygo::install,
-            Arc::new(plugin_proxygo::invoke_handler()),
-            plugin_proxygo::default_startup,
-        ),
-        #[cfg(all(target_os = "macos", feature = "frameport"))]
-        Plugin::builtin(
-            plugin_frameport::manifest(),
-            plugin_frameport::install,
-            Arc::new(plugin_frameport::invoke_handler()),
-            || false,
-        ),
-        #[cfg(not(all(target_os = "macos", feature = "frameport")))]
-        Plugin::catalog(PluginManifest {
-            id: "frameport",
-            name: "Frameport",
-            version: "0.2.0",
-            description: "索尼 α6700 无线照片同步、选片与导入",
-            entry: Some("frameport"),
-            platforms: vec![plugin_api::Platform::Macos],
-            capabilities: vec!["camera", "credentials", "background-sync"],
-            background: true,
-        }),
-        #[cfg(all(any(target_os = "macos", target_os = "linux"), feature = "codex"))]
-        Plugin::builtin(
-            plugin_codex::manifest(),
-            plugin_codex::install,
-            Arc::new(plugin_codex::invoke_handler()),
-            || false,
-        ),
-        #[cfg(not(all(any(target_os = "macos", target_os = "linux"), feature = "codex")))]
-        Plugin::catalog(PluginManifest {
-            id: "codex",
-            name: "Codex 账号管家",
-            version: "0.16.0",
-            description: "多账号切换、额度查看、工作区快照与恢复",
-            entry: Some("codex"),
-            platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Linux],
-            capabilities: vec!["credentials", "workspace", "processes"],
-            background: false,
-        }),
-        Plugin::builtin(
-            native::manifest("health"),
-            native::health,
-            Arc::new(tauri::generate_handler![
-                native::health_action,
-                native::health_overview
-            ]),
-            || false,
-        ),
-        Plugin::builtin(
-            native::manifest("cache"),
-            native::cache,
-            Arc::new(tauri::generate_handler![
-                native::cache_scan,
-                native::cache_cancel,
-                native::cache_clean
-            ]),
-            || false,
-        ),
-    ]
+    native::IDS
+        .into_iter()
+        .map(|id| {
+            let manifest = native::manifest(id);
+            if !native::supported(id) {
+                return Plugin::catalog(manifest);
+            }
+            let factory: Factory = match id {
+                "proxygo" => native::proxygo,
+                "frameport" => native::frameport,
+                "codex" => native::codex,
+                "cache" => native::cache,
+                "health" => native::health,
+                _ => unreachable!(),
+            };
+            Plugin::builtin(
+                manifest,
+                factory,
+                Arc::new(native::dispatch),
+                if id == "proxygo" {
+                    native::proxy_startup
+                } else {
+                    || false
+                },
+            )
+        })
+        .collect()
 }
 
 #[derive(Default)]
@@ -242,8 +206,34 @@ impl Registry {
         registry
     }
 
+    // The legacy preference schema remains readable. Snapshot the two
+    // non-secret switches once, without reading plugin databases or tokens.
+    fn snapshot_legacy(&self) -> Result<(), String> {
+        if self.load_error.is_some() || self.saved.is_empty() {
+            return Ok(());
+        }
+        let backup = self.path.with_file_name("plugins.before-native-v1.json");
+        if backup.exists() {
+            return Ok(());
+        }
+        let saved: BTreeMap<_, _> = self
+            .saved
+            .iter()
+            .filter(|(id, _)| native::IDS.contains(&id.as_str()))
+            .collect();
+        toolbox_updater::atomic(
+            &backup,
+            &serde_json::to_vec_pretty(&saved).map_err(|e| e.to_string())?,
+            false,
+        )
+    }
+
     pub fn startup(&mut self, app: &AppHandle) -> bool {
         let mut ok = self.load_error.is_none();
+        if let Err(e) = self.snapshot_legacy() {
+            eprintln!("插件偏好快照失败 {e}");
+            ok = false;
+        }
         for plugin in &mut self.plugins {
             if native::IDS.contains(&plugin.info.manifest.id)
                 && app
@@ -422,7 +412,11 @@ pub fn host_list_plugins(
             }
         }
     }
-    plugins.retain(|row| row["native"] != true || row["available"] == true);
+    plugins.retain(|row| {
+        !native::IDS
+            .iter()
+            .any(|&id| row["id"] == id && hub.slot(id).removed())
+    });
     // A damaged external install record must never prevent opening built-ins.
     if let Ok(library) = crate::marketplace::library(&app) {
         for record in library.installed() {
@@ -584,7 +578,7 @@ mod tests {
             enabled: false,
             startup: false,
         };
-        if plugin_proxygo::manifest().supports_current_platform() {
+        if native::manifest("proxygo").supports_current_platform() {
             registry.configure("proxygo", disabled).unwrap();
         }
         for id in ["health", "cache"] {
@@ -685,6 +679,23 @@ mod tests {
     }
 
     #[test]
+    fn migration_preserves_user_preferences_without_copying_unknown_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugins.json");
+        let original = r#"{"proxygo":{"enabled":false,"startup":true,"unknown":"private"}}"#;
+        fs::write(&path, original).unwrap();
+        let registry = Registry::load(path.clone());
+        registry.snapshot_legacy().unwrap();
+        let backup = dir.path().join("plugins.before-native-v1.json");
+        let data = fs::read_to_string(&backup).unwrap();
+        assert!(!data.contains("private"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), original);
+        fs::write(&path, r#"{"proxygo":{"enabled":true,"startup":false}}"#).unwrap();
+        Registry::load(path).snapshot_legacy().unwrap();
+        assert_eq!(fs::read_to_string(backup).unwrap(), data);
+    }
+
+    #[test]
     fn damaged_settings_never_start_services_or_get_overwritten() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("plugins.json");
@@ -726,14 +737,9 @@ mod tests {
             available
         );
         assert!(registry.handler("codex_action").is_err());
-        let mut manifest = plugin_proxygo::manifest();
+        let mut manifest = native::manifest("proxygo");
         manifest.platforms.clear();
-        let p = Plugin::builtin(
-            manifest,
-            plugin_proxygo::install,
-            Arc::new(|_| false),
-            || true,
-        );
+        let p = Plugin::builtin(manifest, native::proxygo, Arc::new(|_| false), || true);
         assert!(!p.info.available && !p.info.options.enabled);
     }
 }

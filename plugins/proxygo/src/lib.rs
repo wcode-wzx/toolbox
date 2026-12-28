@@ -1,11 +1,11 @@
-//! ProxyGo as a built-in Toolbox plugin.
+//! ProxyGo as a native Toolbox plugin.
 //!
 //! Migrated from the standalone ProxyGo app (v0.2.1). The
 //! on-disk config location (`<config_dir>/proxygo/config.json`) is kept
 //! unchanged so existing hosts, tunnels and shell records keep working.
 
 mod runtime;
-pub use runtime::{default_startup, install};
+pub use runtime::serve;
 mod mirrors;
 mod ports;
 mod relay;
@@ -21,7 +21,6 @@ use std::{
     sync::{Arc, Mutex, RwLock},
     time::{Duration, Instant},
 };
-use tauri::{Manager, State};
 use tunnel::{Status, Tunnel};
 use uuid::Uuid;
 
@@ -1267,16 +1266,11 @@ fn get_host(state: &AppState, id: &str) -> Result<HostConfig, String> {
         .ok_or("主机不存在".into())
 }
 
-#[tauri::command(rename = "proxygo_list_hosts")]
-fn list_hosts(state: State<'_, Arc<AppState>>) -> Result<Vec<HostSummary>, String> {
+fn list_hosts(state: Arc<AppState>) -> Result<Vec<HostSummary>, String> {
     host_summaries(&state, true, true)
 }
 
-#[tauri::command(rename = "proxygo_host_states")]
-fn host_states(
-    state: State<'_, Arc<AppState>>,
-    detailed: bool,
-) -> Result<Vec<HostSummary>, String> {
+fn host_states(state: Arc<AppState>, detailed: bool) -> Result<Vec<HostSummary>, String> {
     host_summaries(&state, false, detailed)
 }
 
@@ -1318,16 +1312,15 @@ fn host_summaries(
         .collect())
 }
 
-#[tauri::command(rename = "proxygo_scan_ssh_config")]
 async fn scan_ssh_config(
     path: Option<String>,
-    state: State<'_, Arc<AppState>>,
+    state: Arc<AppState>,
 ) -> Result<SshImportPreview, String> {
     let path = path
         .filter(|value| !value.trim().is_empty())
         .map(|value| expand_home(&value))
         .unwrap_or_else(default_ssh_config_path);
-    let mut preview = tauri::async_runtime::spawn_blocking(move || scan_candidates(&path))
+    let mut preview = tokio::task::spawn_blocking(move || scan_candidates(&path))
         .await
         .map_err(|e| e.to_string())??;
     let config = state.lock_config()?;
@@ -1370,12 +1363,10 @@ fn scan_candidates(path: &Path) -> Result<SshImportPreview, String> {
     })
 }
 
-#[tauri::command(async, rename = "proxygo_detect_proxies")]
 fn detect_proxies() -> Vec<DetectedProxy> {
     detect_local_proxies()
 }
 
-#[tauri::command(async, rename = "proxygo_choose_ssh_config")]
 fn choose_ssh_config() -> Result<String, String> {
     if !cfg!(target_os = "macos") {
         return Err("当前平台暂不支持原生文件选择，请手动填写 SSH config 路径".into());
@@ -1386,10 +1377,9 @@ fn choose_ssh_config() -> Result<String, String> {
     run_command(&mut command, "选择 SSH config").map(|path| path.trim().into())
 }
 
-#[tauri::command(rename = "proxygo_import_ssh_hosts")]
 fn import_ssh_hosts(
     items: Vec<SshImportItem>,
-    state: State<'_, Arc<AppState>>,
+    state: Arc<AppState>,
 ) -> Result<ImportResult, String> {
     import_batch(items, &state)
 }
@@ -1532,8 +1522,7 @@ fn check_host_update(
     Ok(())
 }
 
-#[tauri::command(rename = "proxygo_save_host")]
-fn save_host(host: HostConfig, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+fn save_host(host: HostConfig, state: Arc<AppState>) -> Result<(), String> {
     save_host_config(host, &state)
 }
 
@@ -1569,8 +1558,7 @@ fn save_host_config(mut host: HostConfig, state: &AppState) -> Result<(), String
     Ok(())
 }
 
-#[tauri::command(rename = "proxygo_delete_host")]
-fn delete_host(id: String, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+fn delete_host(id: String, state: Arc<AppState>) -> Result<(), String> {
     delete_host_config(&id, &state)
 }
 
@@ -1596,8 +1584,7 @@ fn delete_host_config(id: &str, state: &AppState) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command(rename = "proxygo_start_tunnel")]
-fn start_tunnel(id: String, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+fn start_tunnel(id: String, state: Arc<AppState>) -> Result<(), String> {
     let config = state.lock_config()?;
     let host = config
         .hosts
@@ -1625,8 +1612,7 @@ fn connect_host(tunnels: &mut HashMap<String, Tunnel>, host: &HostConfig) -> Res
     result
 }
 
-#[tauri::command(rename = "proxygo_close_stream")]
-fn close_stream(id: String, stream: u64, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+fn close_stream(id: String, stream: u64, state: Arc<AppState>) -> Result<(), String> {
     let tunnels = state.tunnels.lock().map_err(|_| "隧道锁已损坏")?;
     tunnels
         .get(&id)
@@ -1635,8 +1621,7 @@ fn close_stream(id: String, stream: u64, state: State<'_, Arc<AppState>>) -> Res
         .disconnect(stream)
 }
 
-#[tauri::command(rename = "proxygo_stop_tunnel")]
-fn stop_tunnel(id: String, state: State<'_, Arc<AppState>>) -> Result<(), String> {
+fn stop_tunnel(id: String, state: Arc<AppState>) -> Result<(), String> {
     let mut tunnels = state
         .tunnels
         .lock()
@@ -1649,20 +1634,18 @@ fn stop_tunnel(id: String, state: State<'_, Arc<AppState>>) -> Result<(), String
     Ok(())
 }
 
-#[tauri::command(rename = "proxygo_test_ssh")]
-async fn test_ssh(id: String, state: State<'_, Arc<AppState>>) -> Result<String, String> {
+async fn test_ssh(id: String, state: Arc<AppState>) -> Result<String, String> {
     let host = get_host(&state, &id)?;
-    tauri::async_runtime::spawn_blocking(move || run_ssh(&host, &["true"], None))
+    tokio::task::spawn_blocking(move || run_ssh(&host, &["true"], None))
         .await
         .map_err(|e| e.to_string())??;
     Ok("SSH 连接成功".into())
 }
 
-#[tauri::command(rename = "proxygo_test_proxy_target")]
 async fn test_proxy_target(
     id: String,
     target_id: String,
-    state: State<'_, Arc<AppState>>,
+    state: Arc<AppState>,
 ) -> Result<serde_json::Value, String> {
     let host = get_host(&state, &id)?;
     if !state
@@ -1674,7 +1657,7 @@ async fn test_proxy_target(
     {
         return Err("请先开启 SSH 隧道".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let target = host
             .proxy_tests
             .iter()
@@ -1703,8 +1686,7 @@ async fn test_proxy_target(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command(rename = "proxygo_docker_compose_config")]
-fn docker_compose_config(id: String, state: State<'_, Arc<AppState>>) -> Result<String, String> {
+fn docker_compose_config(id: String, state: Arc<AppState>) -> Result<String, String> {
     let host = get_host(&state, &id)?;
     Ok(docker_compose_snippet(&host))
 }
@@ -1715,11 +1697,7 @@ pub struct DockerConfigOutput {
     daemon: String,
 }
 
-#[tauri::command(rename = "proxygo_docker_config")]
-fn docker_config(
-    id: String,
-    state: State<'_, Arc<AppState>>,
-) -> Result<DockerConfigOutput, String> {
+fn docker_config(id: String, state: Arc<AppState>) -> Result<DockerConfigOutput, String> {
     let host = get_host(&state, &id)?;
     Ok(DockerConfigOutput {
         compose: docker_compose_snippet(&host),
@@ -1772,10 +1750,8 @@ impl Drop for ShellOperation<'_> {
     }
 }
 
-#[tauri::command(rename = "proxygo_apply_shell")]
-async fn apply_shell(id: String, app: tauri::AppHandle) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<Arc<AppState>>();
+async fn apply_shell(id: String, state: std::sync::Arc<AppState>) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
         let _guard = state.operation()?;
         apply_shell_with(&state, &id, |host, script| {
             run_ssh(host, &["sh", "-s"], Some(script))
@@ -1876,10 +1852,8 @@ fn apply_shell_with(
     Ok(operation_id)
 }
 
-#[tauri::command(rename = "proxygo_remove_shell")]
-async fn remove_shell(id: String, app: tauri::AppHandle) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<Arc<AppState>>();
+async fn remove_shell(id: String, state: std::sync::Arc<AppState>) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
         let _guard = state.operation()?;
         remove_shell_with(&state, &id, |host, script| {
             run_ssh(host, &["sh", "-s"], Some(script))
@@ -1919,48 +1893,61 @@ fn remove_shell_with(
 
 /// Plugin manifest registered with the Toolbox host.
 pub fn manifest() -> plugin_api::PluginManifest {
-    plugin_api::PluginManifest {
-        id: "proxygo",
-        name: "ProxyGo",
-        version: env!("CARGO_PKG_VERSION"),
-        description: "SSH 反向代理隧道、远程镜像源体检与 Docker 配置",
-        entry: Some("proxygo"),
-        platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Windows],
-        capabilities: vec!["ssh", "network"],
-        background: true,
-    }
+    native_runtime::proxygo(env!("CARGO_PKG_VERSION"))
 }
 
-/// Tauri command handler for this plugin, composed by the host app.
-///
-/// Commands stay private to this crate: `#[tauri::command]` on a `pub`
-/// function in the crate root re-exports its `__cmd__*` macro at the root
-/// and collides with the macro definition (E0255). Registering the handler
-/// here, where the commands are in scope, avoids that and keeps the public
-/// proxygo_ command namespace separate from internal Rust function names.
-pub fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![
-        runtime::overview,
-        ports::check_remote_port,
-        mirrors::mirror_operation,
-        list_hosts,
-        host_states,
-        scan_ssh_config,
-        detect_proxies,
-        choose_ssh_config,
-        import_ssh_hosts,
-        save_host,
-        delete_host,
-        start_tunnel,
-        stop_tunnel,
-        close_stream,
-        test_ssh,
-        test_proxy_target,
-        docker_compose_config,
-        docker_config,
-        apply_shell,
-        remove_shell
-    ]
+fn executor() -> &'static tokio::runtime::Runtime {
+    static RT: std::sync::LazyLock<tokio::runtime::Runtime> = std::sync::LazyLock::new(|| {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("无法创建中转运行时")
+    });
+    &RT
+}
+async fn dispatch(
+    state: Arc<AppState>,
+    command: &str,
+    args: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    fn arg<T: serde::de::DeserializeOwned>(
+        args: &serde_json::Value,
+        key: &str,
+    ) -> Result<T, String> {
+        serde_json::from_value(args[key].clone()).map_err(|_| format!("参数无效 {key}"))
+    }
+    let id = || arg::<String>(&args, "id");
+    use serde_json::json;
+    Ok(match command {
+        "proxygo_overview" => json!(runtime::overview(state)?),
+        "proxygo_list_hosts" => json!(list_hosts(state)?),
+        "proxygo_host_states" => json!(host_states(state, arg(&args, "detailed")?)?),
+        "proxygo_scan_ssh_config" => json!(scan_ssh_config(arg(&args, "path")?, state).await?),
+        "proxygo_detect_proxies" => json!(detect_proxies()),
+        "proxygo_choose_ssh_config" => json!(choose_ssh_config()?),
+        "proxygo_import_ssh_hosts" => json!(import_ssh_hosts(arg(&args, "items")?, state)?),
+        "proxygo_save_host" => json!(save_host(arg(&args, "host")?, state)?),
+        "proxygo_delete_host" => json!(delete_host(id()?, state)?),
+        "proxygo_start_tunnel" => json!(start_tunnel(id()?, state)?),
+        "proxygo_stop_tunnel" => json!(stop_tunnel(id()?, state)?),
+        "proxygo_close_stream" => json!(close_stream(id()?, arg(&args, "stream")?, state)?),
+        "proxygo_test_ssh" => json!(test_ssh(id()?, state).await?),
+        "proxygo_test_proxy_target" => {
+            test_proxy_target(id()?, arg(&args, "targetId")?, state).await?
+        }
+        "proxygo_docker_compose_config" => json!(docker_compose_config(id()?, state)?),
+        "proxygo_docker_config" => json!(docker_config(id()?, state)?),
+        "proxygo_apply_shell" => json!(apply_shell(id()?, state).await?),
+        "proxygo_remove_shell" => json!(remove_shell(id()?, state).await?),
+        "proxygo_check_remote_port" => {
+            json!(ports::check_remote_port(arg(&args, "host")?, state).await?)
+        }
+        "proxygo_mirror_operation" => {
+            mirrors::mirror_operation(id()?, arg(&args, "request")?, state).await?
+        }
+        _ => return Err("未注册的 ProxyGo 命令".into()),
+    })
 }
 
 #[cfg(test)]

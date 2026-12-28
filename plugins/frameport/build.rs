@@ -32,4 +32,20 @@ fn main() {
         .status()
         .expect("Frameport needs Go 1.27.1+");
     assert!(status.success(), "building frameport-bridge failed");
+    println!("cargo:rerun-if-env-changed=TOOLBOX_MACOS_IDENTITY");
+    if cfg!(target_os = "macos") {
+        let identity = env::var("TOOLBOX_MACOS_IDENTITY").unwrap_or_else(|_| "-".into());
+        let mut cmd = Command::new("codesign");
+        if identity != "-" {
+            cmd.args(["--timestamp", "--options", "runtime"]);
+        }
+        assert!(
+            cmd.args(["--force", "--sign", &identity])
+                .arg(out.join("frameport-bridge"))
+                .status()
+                .unwrap()
+                .success(),
+            "相机桥签名失败"
+        );
+    }
 }

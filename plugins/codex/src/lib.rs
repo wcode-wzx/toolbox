@@ -16,4 +16,4 @@ mod task;
 #[cfg(test)]
 mod tests;
 mod workspace;
-pub use runtime::{install, invoke_handler, manifest};
+pub use runtime::{manifest, serve};

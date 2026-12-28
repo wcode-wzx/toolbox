@@ -21,7 +21,7 @@ cargo run --locked -p toolbox-desktop
 - 在「管理插件」中调整顺序、固定到侧栏、启用或停用插件，并选择是否随 Toolbox 启动。取消固定后仍能通过首页卡片打开插件。
 - 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量、Frameport 的相机状态、Codex 账号概览、本机体检的网络体检和缓存清理的缓存概览。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
 - 侧栏、管理插件列表和编辑中的小组件支持拖动排序。右键侧栏插件可取消固定或进入管理。按 `⌘ / Ctrl + 1–9` 按固定顺序打开插件，`⌘ / Ctrl + 0` 回首页。输入时和弹窗内不触发。
-- 在「更新中心」检查主程序、本机体检和缓存清理的更新，切换发布通道，设置后台下载，或回滚到上一版。详见[更新和签名](../updates/README.md)。
+- 在「更新中心」检查主程序、五个原生插件的更新，切换发布通道，设置后台下载，或回滚到上一版。详见[更新和签名](../updates/README.md)。
 - 侧栏下方的「任务中心」显示进行中的任务、后台服务和最近结束的记录。可在支持取消的任务旁直接操作。「运行诊断」显示页面缓存、插件状态和本次会话的 IPC 次数、失败数、平均耗时，支持复制脱敏摘要。
 - 工作区离开两分钟后或超出最近三个页面时自动休眠，释放长列表和缩略图，保留草稿。可在运行诊断中手动休眠，或确认释放页面并丢弃草稿。后台服务继续运行。
 - 左下角设置控制浅色、深色、跟随系统和 Toolbox 登录启动。登录启动、插件随宿主启动、每台 SSH 主机的自动连接分别管理。
@@ -32,7 +32,7 @@ cargo run --locked -p toolbox-desktop
 
 ## macOS 打包
 
-在仓库根目录执行 `scripts/package-macos.sh`，需要 Python 3 和系统签名工具。产物位于 `target/release/bundle/macos/Toolbox.app`。脚本从本次 Cargo 构建定位对应架构的 Go 相机桥、体检和缓存清理可执行文件，复制到 `Contents/MacOS`，加入局域网用途说明和依赖许可，执行本地临时签名及校验。可传入 `debug` 生成调试包。直接使用 Tauri 默认打包流程会缺少这些子进程。
+在仓库根目录执行 `scripts/package-macos.sh`，需要 Python 3 和系统签名工具。产物位于 `target/release/bundle/macos/Toolbox.app`。脚本从本次 Cargo 构建定位五个原生插件的可执行文件（Frameport 内含对应架构的 Go 相机桥），复制到 `Contents/MacOS`，加入局域网用途说明和依赖许可，执行代码签名及校验。可传入 `debug` 生成调试包。直接使用 Tauri 默认打包流程会缺少这些子进程。
 
 桌面图标源文件位于 `apps/desktop/icons/toolbox.svg`。安装 Playwright Chromium 后，在 macOS 上运行 `node web/build-icons.mjs` 可重新生成 PNG、ICO 和 ICNS。
 
@@ -74,4 +74,4 @@ Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测�
 ## 迁移边界
 
 - ProxyGo 的工作区和小组件已迁入 Vue。主机配置和恢复记录沿用原生后端，镜像库及环境模板沿用原有本地存储键。本机体检和缓存清理已拆为独立插件。
-- Frameport 已作为 macOS 内置插件接入。Codex 账号管家已接入 macOS 和 Linux 构建，保留独立版的存储格式、写锁及校验流程。独立版命令行入口不随 Toolbox 分发。
+- Frameport 已作为 macOS 原生插件接入。Codex 账号管家已接入 macOS 和 Linux 构建，保留独立版的存储格式、写锁及校验流程。独立版命令行入口不随 Toolbox 分发。

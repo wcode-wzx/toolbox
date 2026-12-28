@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "frameport",
   "name": "Frameport",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "索尼 α6700 无线照片同步、选片与导入",
   "category": "影像",
   "repository": "wcode-wzx/toolbox",

@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 . ./env.sh
 if [[ $# != 4 || "$1" != stable && "$1" != beta ]]; then
-    echo "usage: $0 stable|beta toolbox|health|cache min-host-version 'release notes'" >&2
+    echo "usage: $0 stable|beta toolbox|proxygo|frameport|codex|health|cache min-host-version 'release notes'" >&2
     exit 2
 fi
 : "${TOOLBOX_SIGNING_KEY_PATH:?Specify the private signing key outside the checkout}"
@@ -15,7 +15,7 @@ folder="$CARGO_TARGET_DIR/update-assets"
 mkdir -p "$folder"
 case "$id" in
     toolbox) manifest=apps/desktop/Cargo.toml ;;
-    health|cache) manifest="plugins/$id/Cargo.toml" ;;
+    health|cache|proxygo|codex|frameport) manifest="plugins/$id/Cargo.toml" ;;
     *) echo 'Unknown component' >&2; exit 2 ;;
 esac
 unset TOOLBOX_RELEASE_TARGET
@@ -35,8 +35,12 @@ else
     cargo build --release --locked -p "plugin-$id" --bin "plugin-$id"
     file="$folder/$name"
     cp "$CARGO_TARGET_DIR/release/plugin-$id" "$file"
-    codesign --force --sign "${TOOLBOX_MACOS_IDENTITY:--}" "$file"
+    if [[ -n "${TOOLBOX_MACOS_IDENTITY:-}" ]]; then
+        codesign --force --timestamp --options runtime --sign "$TOOLBOX_MACOS_IDENTITY" "$file"
+    else
+        codesign --force --sign - "$file"
+    fi
     codesign --verify --strict "$file"
 fi
-"$CARGO_TARGET_DIR/release/toolbox-updater" "$channel" "${TOOLBOX_CHANNEL_DIR:-updates}" "$id" "$version" "$3" "$file" "$4"
+"$CARGO_TARGET_DIR/release/toolbox-updater" "$channel" "${TOOLBOX_CHANNEL_DIR:-updates/v1}" "$id" "$version" "$3" "$file" "$4"
 echo "$file"

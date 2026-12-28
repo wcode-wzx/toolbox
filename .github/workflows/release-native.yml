@@ -1,0 +1,95 @@
+name: Native macOS releases
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        type: choice
+        options: [all, toolbox, proxygo, frameport, codex, health, cache]
+        default: all
+        required: true
+      mode:
+        type: choice
+        options: [check, notarized, unnotarized]
+        default: check
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: native-release
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'wcode-wzx/toolbox' && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      COMPONENT: ${{ inputs.component }}
+      MODE: ${{ inputs.mode }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - name: Check packages, UI, migration and rollback
+        run: |
+          set -euo pipefail
+          rustup update stable
+          rustup default stable
+          cargo fetch --locked
+          npm ci --prefix web
+          npm ci --prefix sdk --ignore-scripts
+          npm --prefix sdk test
+          (cd plugins/frameport/bridge && go test -mod=readonly ./...)
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --release --locked -- -D warnings
+          cargo test --workspace --release --locked
+          cargo run --release --locked -p plugin-store --example registry -- --check
+          (cd web && npx playwright install chromium)
+          export FRAMEPORT_TEST_BRIDGE="$(find "$PWD/target/release/build" -name frameport-bridge -type f -print -quit)"
+          npm --prefix web test -- --workers=2
+          scripts/test-updates.sh
+          target/release/examples/smoke
+      - name: Build unsigned-channel rehearsal
+        if: inputs.mode == 'check'
+        run: scripts/package-macos.sh
+      - name: Sign, verify and publish
+        if: inputs.mode != 'check'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY_BASE64: ${{ secrets.TOOLBOX_UPDATE_KEY_BASE64 }}
+          CERT_BASE64: ${{ secrets.APPLE_CERT_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/sign.XXXXXX")
+          keychain="$private/build.keychain-db"
+          trap 'security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$private"' EXIT
+          export TOOLBOX_SIGNING_KEY_PATH="$private/updates.key"
+          printf %s "${KEY_BASE64:?}" | base64 -D > "$TOOLBOX_SIGNING_KEY_PATH"
+          if [[ "$MODE" == notarized ]]; then
+            password=$(openssl rand -hex 24)
+            printf %s "${CERT_BASE64:?}" | base64 -D > "$private/identity.p12"
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 3600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security import "$private/identity.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+            security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+            identity=$(security find-identity -p codesigning -v "$keychain" | awk '/Developer ID Application/ {print $2;exit}')
+            export TOOLBOX_MACOS_IDENTITY="${identity:?}" TOOLBOX_NOTARY_PROFILE=toolbox-release
+            xcrun notarytool store-credentials "$TOOLBOX_NOTARY_PROFILE" --apple-id "${APPLE_ID:?}" --team-id "${TEAM_ID:?}" --password "${APP_PASSWORD:?}"
+          else
+            export TOOLBOX_ALLOW_ADHOC=yes
+          fi
+          unset CERT_PASSWORD CERT_BASE64 KEY_BASE64 APP_PASSWORD APPLE_ID TEAM_ID
+          scripts/build-release.sh "$COMPONENT"
+          scripts/publish-native.py --check
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          scripts/publish-native.py --publish

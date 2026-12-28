@@ -2,6 +2,10 @@
 
 [使用说明](README.md) · [版本记录](CHANGELOG.md) · [通用开发规范](../../docs/plugins.md)
 
+## 独立进程
+
+`plugin-codex` 使用 [协议 v1](../../crates/native-runtime/src/lib.rs)。标准输出专供 JSON 消息，日志不能混入。沿用原有账号库和工作区路径。登录、切换和恢复操作支持进度查询，系统确认和文件选择在独立辅助进程的主线程执行。 执行 `scripts/test-updates.sh` 验证批量更新和恢复。
+
 ## 模块与边界
 
 宿主通过 `codex` 特性在 macOS 和 Linux 上集成插件。需要单独运行不含 Frameport 的宿主时，在仓库根目录执行 `cargo run --locked -p toolbox-desktop --no-default-features --features codex`。

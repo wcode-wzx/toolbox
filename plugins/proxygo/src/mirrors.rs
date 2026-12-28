@@ -4,7 +4,6 @@ use crate::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::Duration;
-use tauri::Manager;
 use uuid::Uuid;
 
 const AGENT: &str = include_str!("mirror_agent.py");
@@ -259,14 +258,12 @@ fn operation(
     Ok(result)
 }
 
-#[tauri::command(rename = "proxygo_mirror_operation")]
 pub async fn mirror_operation(
     id: String,
     request: Request,
-    app: tauri::AppHandle,
+    state: std::sync::Arc<AppState>,
 ) -> Result<Value, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<std::sync::Arc<AppState>>();
+    tokio::task::spawn_blocking(move || {
         let _guard = state.operation()?;
         operation(&state, &id, request, |host, command, script| {
             run_ssh_with_timeout(host, &[command], Some(script), Duration::from_secs(180))

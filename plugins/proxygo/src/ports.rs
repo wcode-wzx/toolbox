@@ -1,7 +1,6 @@
 use crate::{run_ssh_with_timeout, validate_host, AppState, HostConfig, Status};
 use serde::Serialize;
 use std::time::Duration;
-use tauri::State;
 
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -85,10 +84,9 @@ fn parse_check(output: &str, port: u16, reserved: &[u16]) -> Result<PortCheck, S
     })
 }
 
-#[tauri::command(rename = "proxygo_check_remote_port")]
 pub async fn check_remote_port(
     mut host: HostConfig,
-    state: State<'_, std::sync::Arc<AppState>>,
+    state: std::sync::Arc<AppState>,
 ) -> Result<PortCheck, String> {
     let reserved = {
         let config = state.lock_config()?;
@@ -109,7 +107,7 @@ pub async fn check_remote_port(
         }
         reserved_ports(&host, &config.hosts)
     };
-    tauri::async_runtime::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let script = check_script(host.remote_port, &reserved);
         let output =
             run_ssh_with_timeout(&host, &["sh", "-s"], Some(&script), Duration::from_secs(15))?;

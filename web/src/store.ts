@@ -183,5 +183,5 @@ export const useToolbox = defineStore('toolbox', () => {
       }
     } finally { busy.value = false }
   }
-  return {packageJob, managePackage, warm, touch, sleep, release, releasable, manageRequested, update, refreshStatus, layout, plugins, ordered, enabled, widgets, selected, moveWidget, error, busy, opening, loaded, ready, load, open, configure}
+  return {packageJob, unload, managePackage, warm, touch, sleep, release, releasable, manageRequested, update, refreshStatus, layout, plugins, ordered, enabled, widgets, selected, moveWidget, error, busy, opening, loaded, ready, load, open, configure}
 })

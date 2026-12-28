@@ -55,3 +55,27 @@ test('channel and opt-in settings persist in a compact window',async({page})=>{
   await expect(page.getByRole('switch',{name:'后台下载'})).toBeChecked()
   expect(await page.locator('.update-center').evaluate(e=>e.scrollWidth<=e.clientWidth)).toBe(true)
 })
+
+test('a failed batch download prevents every install',async({page})=>{
+  await page.evaluate(()=>{
+    const w=window as any
+    const old=w.__TAURI__.core.invoke
+    w.__TAURI__.core.invoke=async(cmd:string,args:any)=>{
+      if(cmd==='host_apply_update'){
+        w.calls.push({cmd,args})
+        if(args.request.id==='toolbox')throw Error('签名校验失败')
+        return old('host_updates',{channel:'stable',refresh:false})
+      }
+      const result=await old(cmd,args)
+      if(cmd==='host_updates')result.rows[0].target='0.2.0'
+      return result
+    }
+  })
+  await page.getByText('检查更新').click()
+  await page.locator('[data-batch]').click()
+  await expect(page.getByRole('dialog')).toContainText('本机体检')
+  await page.locator('[data-batch-confirm]').click()
+  await expect(page.getByRole('alert')).toContainText('尚未切换任何版本')
+  expect(await page.evaluate(()=>(window as any).calls.filter((c:any)=>c.cmd==='host_apply_update')
+    .map((c:any)=>[c.args.request.action,c.args.request.id]))).toEqual([['download','health'],['download','toolbox']])
+})

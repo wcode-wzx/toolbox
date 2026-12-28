@@ -9,6 +9,22 @@ fn sign(key: &SecretKey, bytes: &[u8], comment: &str) -> Result<String> {
 }
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [action, channel, folder, id, file] = args.as_slice() {
+        if action == "verify" {
+            let dir = Path::new(folder);
+            let public = fs::read_to_string(dir.join("public.key"))?;
+            let saved: Signed =
+                serde_json::from_slice(&fs::read(dir.join(format!("{channel}.json")))?)?;
+            saved.check(&public, channel)?;
+            let artifact = saved.feed.get(id).ok_or("该组件未登记")?;
+            if Path::new(file).file_name().and_then(|name| name.to_str()) != Some(&artifact.name) {
+                return Err("更新文件名不匹配".into());
+            }
+            artifact.verify(&public, &fs::read(file)?)?;
+            println!("verified {} {}", id, artifact.version);
+            return Ok(());
+        }
+    }
     let private = env::var("TOOLBOX_SIGNING_KEY_PATH")?;
     if args.first().map(String::as_str) == Some("keygen") {
         let pair = KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)?;

@@ -7,31 +7,41 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use tauri::Manager;
 
 struct ProxyGo {
     state: Arc<AppState>,
     worker: Option<JoinHandle<()>>,
 }
 
-/// Respect existing auto-connect profiles on first launch. An explicit host
-/// preference overrides this check. A corrupt configuration is surfaced at startup.
-pub fn default_startup() -> bool {
-    let state = AppState::new(config_path());
-    state
-        .lock_config()
-        .map_or(true, |c| c.hosts.iter().any(|host| host.auto_connect))
-}
-
-pub fn install(app: &tauri::AppHandle) -> Box<dyn PluginRuntime> {
+pub fn serve() -> Result<(), String> {
+    let (signal, rx) = plugin_api::StatusSignal::channel();
     let mut state = AppState::new(config_path());
-    state.signal = app.state::<plugin_api::StatusSignal>().inner().clone();
-    let state = Arc::new(state);
-    app.manage(state.clone());
-    Box::new(ProxyGo {
-        state,
-        worker: None,
-    })
+    state.signal = signal;
+    native_runtime::serve(
+        ProxyGo {
+            state: Arc::new(state),
+            worker: None,
+        },
+        crate::manifest(),
+        rx,
+    )
+}
+impl native_runtime::Worker for ProxyGo {
+    fn prepare(
+        &self,
+        command: &str,
+        args: &serde_json::Value,
+    ) -> Result<Option<native_runtime::Job>, String> {
+        let state = self.state.clone();
+        let command = command.to_owned();
+        let args = args.clone();
+        Ok(Some(Box::new(move || {
+            crate::executor().block_on(crate::dispatch(state, &command, args))
+        })))
+    }
+    fn call(&self, _: &str, _: serde_json::Value) -> Result<serde_json::Value, String> {
+        Err("未知命令".into())
+    }
 }
 
 pub(crate) struct Operation<'a>(RwLockReadGuard<'a, bool>, &'a plugin_api::StatusSignal);
@@ -67,7 +77,11 @@ impl PluginRuntime for ProxyGo {
             return Ok(());
         }
         let mut active = self.state.active.write().map_err(|_| "插件状态不可用")?;
-        self.state.restore_tunnels()?;
+        if std::env::args().nth(1).as_deref() != Some("--probe") {
+            self.state.restore_tunnels()?;
+        } else {
+            drop(self.state.lock_config()?);
+        }
         let state = self.state.clone();
         let (wake, rx) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
@@ -154,8 +168,7 @@ pub(crate) struct Overview {
     down: u64,
 }
 
-#[tauri::command(rename = "proxygo_overview")]
-pub(crate) fn overview(state: tauri::State<'_, Arc<AppState>>) -> Result<Overview, String> {
+pub(crate) fn overview(state: Arc<AppState>) -> Result<Overview, String> {
     let mut summary = Overview {
         hosts: state.lock_config()?.hosts.len(),
         ..Default::default()

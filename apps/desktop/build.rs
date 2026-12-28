@@ -25,7 +25,7 @@ fn main() {
         result.success(),
         "前端构建失败，请检查 npm ci --prefix web 是否已执行"
     );
-    // Keep the host independent of the implementation crates. Build the two
+    // Keep the host independent of the implementation crates. Build the
     // executable targets in an isolated directory to avoid nested Cargo locks.
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     let target = std::env::var("TARGET").unwrap();
@@ -34,12 +34,16 @@ fn main() {
         "../../Cargo.lock",
         "../../crates/native-runtime",
         "../../crates/plugin-api",
+        "../../plugins/proxygo",
+        "../../plugins/codex",
+        "../../plugins/frameport",
         "../../plugins/health",
         "../../plugins/cache",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
-    for id in ["health", "cache"] {
+    println!("cargo:rerun-if-env-changed=TOOLBOX_MACOS_IDENTITY");
+    for id in ["health", "cache", "proxygo", "codex", "frameport"] {
         let content = std::fs::read_to_string(format!("../../plugins/{id}/Cargo.toml")).unwrap();
         let version = content
             .lines()
@@ -65,6 +69,12 @@ fn main() {
             "plugin-cache",
             "-p",
             "plugin-health",
+            "-p",
+            "plugin-proxygo",
+            "-p",
+            "plugin-frameport",
+            "-p",
+            "plugin-codex",
             "--bins",
             "--target-dir",
         ])

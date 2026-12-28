@@ -25,7 +25,7 @@ pub fn host_version() -> Version {
     HOST.parse().expect("invalid Cargo version")
 }
 fn endpoint(channel: &str) -> String {
-    format!("https://raw.githubusercontent.com/wcode-wzx/toolbox/main/updates/{channel}.json")
+    format!("https://raw.githubusercontent.com/wcode-wzx/toolbox/main/updates/v1/{channel}.json")
 }
 
 /// Set only by the separate native integration executable, never by app arguments or IPC.
@@ -108,8 +108,8 @@ impl ManagerState {
 
     fn read(&self, channel: &str, refresh: bool) -> Result<Cached, String> {
         let embedded = match channel {
-            "stable" => include_bytes!("../../../updates/stable.json").as_slice(),
-            "beta" => include_bytes!("../../../updates/beta.json").as_slice(),
+            "stable" => include_bytes!("../../../updates/v1/stable.json").as_slice(),
+            "beta" => include_bytes!("../../../updates/v1/beta.json").as_slice(),
             _ => return Err("未知更新通道".into()),
         };
         let name = format!("{channel}.json");
@@ -202,7 +202,9 @@ impl ManagerState {
         let cached = self.read(channel, refresh)?;
         let hub = app.state::<Hub>();
         let mut rows = vec![];
-        for id in std::iter::once("toolbox").chain(native::IDS) {
+        for id in std::iter::once("toolbox")
+            .chain(native::IDS.into_iter().filter(|id| native::supported(id)))
+        {
             let (name, version, previous, removed, fault) = if id == "toolbox" {
                 (
                     "Toolbox",
@@ -314,7 +316,7 @@ fn apply(app: &AppHandle, req: Request) -> Result<Value, String> {
     let _guard = state.job.try_lock().map_err(|_| "已有更新正在进行")?;
     let hub = app.state::<Hub>();
     let id = req.id.as_str();
-    if id != "toolbox" && !native::IDS.contains(&id) {
+    if id != "toolbox" && !native::supported(id) {
         return Err("不支持此组件".into());
     }
     let cached = state.read(&req.channel, false)?;
@@ -452,7 +454,7 @@ mod tests {
             job: Mutex::new(()),
         };
         let path = dir.path().join("stable.json");
-        fs::write(&path, include_bytes!("../../../updates/stable.json")).unwrap();
+        fs::write(&path, include_bytes!("../../../updates/v1/stable.json")).unwrap();
         let mut saved = state.read("stable", true).unwrap().signed;
         let revision = saved.feed.revision;
         saved.feed.revision += 1;

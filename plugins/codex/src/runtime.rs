@@ -5,22 +5,12 @@ use crate::{
     progress::Progress,
 };
 use anyhow::{Context, Result, ensure};
-use plugin_api::{Platform, PluginManifest, PluginRuntime, PluginStatus};
+use plugin_api::{PluginRuntime, PluginStatus};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Manager, State};
 
-pub fn manifest() -> PluginManifest {
-    PluginManifest {
-        id: "codex",
-        name: "Codex 账号管家",
-        version: env!("CARGO_PKG_VERSION"),
-        description: "多账号切换、额度查看、工作区快照与恢复",
-        entry: Some("codex"),
-        platforms: vec![Platform::Macos, Platform::Linux],
-        capabilities: vec!["credentials", "workspace", "processes"],
-        background: false,
-    }
+pub fn manifest() -> plugin_api::PluginManifest {
+    native_runtime::codex(env!("CARGO_PKG_VERSION"))
 }
 
 #[derive(Default)]
@@ -140,33 +130,33 @@ impl PluginRuntime for Runtime {
         *self.0.state.lock().unwrap() = StateInfo::default();
     }
 }
-pub fn install(app: &AppHandle) -> Box<dyn PluginRuntime> {
-    let service = Arc::new(Service {
-        signal: app.state::<plugin_api::StatusSignal>().inner().clone(),
-        ..Service::default()
-    });
-    app.manage(service.clone());
-    Box::new(Runtime(service))
-}
-#[tauri::command(rename = "codex_action")]
-async fn action(
-    window: tauri::WebviewWindow,
-    state: State<'_, Arc<Service>>,
-    op: String,
-    data: Value,
-) -> Result<Value, String> {
-    if window.label() != "main" {
-        return Err("仅主窗口可以使用账号管家".into());
+impl native_runtime::Worker for Runtime {
+    fn prepare(&self, command: &str, args: &Value) -> Result<Option<native_runtime::Job>, String> {
+        if command != "codex_action" {
+            return Err("未知账号命令".into());
+        }
+        let op = args["op"].as_str().ok_or("缺少账号操作")?.to_owned();
+        let data = args["data"].clone();
+        let service = self.0.clone();
+        Ok(Some(Box::new(move || {
+            service.request(&op, data).map_err(|e| format!("{e:#}"))
+        })))
     }
-    let service = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        service.request(&op, data).map_err(|e| format!("{e:#}"))
-    })
-    .await
-    .map_err(|_| "账号管家操作中断".to_string())?
+    fn call(&self, _: &str, _: Value) -> Result<Value, String> {
+        Err("未知账号命令".into())
+    }
 }
-pub fn invoke_handler() -> impl Fn(tauri::ipc::Invoke<tauri::Wry>) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![action]
+pub fn serve() -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if std::env::args().nth(1).as_deref() == Some("--dialog") {
+        return native::dialog().map_err(|e| e.to_string());
+    }
+    let (signal, rx) = plugin_api::StatusSignal::channel();
+    let service = Arc::new(Service {
+        signal,
+        ..Default::default()
+    });
+    native_runtime::serve(Runtime(service), manifest(), rx)
 }
 
 #[cfg(test)]

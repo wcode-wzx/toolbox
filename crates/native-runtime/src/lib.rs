@@ -97,9 +97,12 @@ pub fn serve(
             .map(|s| s.to_string())
             .collect(),
     });
-    let observer = worker.clone();
+    let observer = Arc::downgrade(&worker);
     std::thread::spawn(move || {
         while signals.recv().is_ok() {
+            let Some(observer) = observer.upgrade() else {
+                break;
+            };
             emit(Frame::Status {
                 status: observer.status(),
             })
@@ -119,6 +122,10 @@ pub fn serve(
             reply(Ok(Value::Null));
             continue;
         }
+        if req.command == "can_shutdown" {
+            reply(worker.can_shutdown().map(|_| Value::Null));
+            continue;
+        }
         if req.command == "shutdown" {
             let result = worker.can_shutdown();
             let ok = result.is_ok();
@@ -128,7 +135,9 @@ pub fn serve(
             }
             continue;
         }
-        if !plugin_api::permissions::allows(&manifest, &req.command) {
+        if !(plugin_api::permissions::allows(&manifest, &req.command)
+            || manifest.id == "frameport" && req.command == "frameport_hidden")
+        {
             reply(Err("命令未授权".into()));
             continue;
         }
@@ -148,6 +157,20 @@ pub fn serve(
                 });
             }
         }
+    }
+    // EOF also tears down tunnels and camera helpers after a host crash.
+    // A just-completed reply or status notification can still hold an Arc.
+    // Wait for it to leave before closing SSH sessions and the camera bridge.
+    let mut worker = worker;
+    for _ in 0..100 {
+        match Arc::try_unwrap(worker) {
+            Ok(mut runtime) => {
+                runtime.shutdown();
+                break;
+            }
+            Err(shared) => worker = shared,
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
     Ok(())
 }
@@ -184,5 +207,44 @@ pub fn cache(version: &'static str) -> PluginManifest {
         ],
         capabilities: vec!["cache-cleanup", "filesystem"],
         background: false,
+    }
+}
+
+pub fn proxygo(version: &'static str) -> PluginManifest {
+    PluginManifest {
+        id: "proxygo",
+        name: "ProxyGo",
+        version,
+        description: "SSH 反向代理隧道、远程镜像源体检与 Docker 配置",
+        entry: Some("proxygo"),
+        platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Windows],
+        capabilities: vec!["ssh", "network"],
+        background: true,
+    }
+}
+
+pub fn codex(version: &'static str) -> PluginManifest {
+    PluginManifest {
+        id: "codex",
+        name: "Codex 账号管家",
+        version,
+        description: "多账号切换、额度查看、工作区快照与恢复",
+        entry: Some("codex"),
+        platforms: vec![plugin_api::Platform::Macos, plugin_api::Platform::Linux],
+        capabilities: vec!["credentials", "workspace", "processes"],
+        background: false,
+    }
+}
+
+pub fn frameport(version: &'static str) -> PluginManifest {
+    PluginManifest {
+        id: "frameport",
+        name: "Frameport",
+        version,
+        description: "索尼 α6700 无线照片同步、选片与导入",
+        entry: Some("frameport"),
+        platforms: vec![plugin_api::Platform::Macos],
+        capabilities: vec!["camera", "credentials", "background-sync"],
+        background: true,
     }
 }

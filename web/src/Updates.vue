@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import { onActivated, ref } from 'vue'
-import { Box, Download, HardDrive, RefreshCw, ShieldCheck, Stethoscope, Undo2 } from 'lucide-vue-next'
+import { Box, Camera, SquareTerminal, Waypoints, Download, HardDrive, RefreshCw, ShieldCheck, Stethoscope, Undo2 } from 'lucide-vue-next'
 import { actions, useUpdates, type Action, type ComponentRow } from './updates'
 
 defineProps<{visible:boolean}>()
 const updates=useUpdates()
-const icons={toolbox:Box,health:Stethoscope,cache:HardDrive}
+const icons={toolbox:Box,proxygo:Waypoints,codex:SquareTerminal,frameport:Camera,health:Stethoscope,cache:HardDrive}
+const queue=ref<ComponentRow[]>([])
+const all=ref<HTMLDialogElement>()
+function review(){
+  queue.value=[...updates.available]
+  all.value?.showModal()
+}
 const dialog=ref<HTMLDialogElement>()
 const choice=ref<{row:ComponentRow,action:Action}>()
 function ask(row:ComponentRow,action:Action){
@@ -27,7 +33,10 @@ onActivated(()=>updates.check())
           <p>{{updates.report?.checked?'上次检查 '+new Date(updates.report.checked*1000).toLocaleString():'尚未联网检查'}}
             <span v-if="updates.count"> · {{updates.count}} 项可更新</span></p>
         </div>
-        <button class="primary" :disabled="!!updates.pending" @click="updates.check(true)"><RefreshCw/>检查更新</button>
+        <div class="actions">
+          <button class="outline" :disabled="!!updates.pending" @click="updates.check(true)"><RefreshCw/>检查更新</button>
+          <button v-if="updates.available.length>1" class="primary" data-batch :disabled="!!updates.pending" @click="review">全部更新 ({{updates.available.length}})</button>
+        </div>
       </header>
       <p v-if="updates.failure" role="alert" class="error">{{updates.failure}}</p>
       <p v-else-if="updates.pending||updates.message" role="status">{{updates.pending||updates.message}}</p>
@@ -58,7 +67,7 @@ onActivated(()=>updates.check())
           </div>
         </article>
       </div>
-      <p class="hint"><ShieldCheck/>安装前验证签名。ProxyGo、Frameport 和 Codex 账号管家随主程序更新。<RouterLink to="/store">管理 Web 插件</RouterLink></p>
+      <p class="hint"><ShieldCheck/>安装前验证签名。原生插件独立更新，保留上一个版本。<RouterLink to="/store">管理 Web 插件</RouterLink></p>
       <h2>更新偏好</h2>
       <div class="card">
         <div class="line"><div><strong>发布通道</strong><p>{{updates.channel==='beta'?'测试版可能不稳定，切回稳定版不会自动降级。':'仅接收正式发布的版本。'}}</p></div>
@@ -73,13 +82,22 @@ onActivated(()=>updates.check())
         </div>
       </div>
     </div>
+    <dialog ref="all" aria-label="批量更新">
+      <h2>更新 {{queue.length}} 个组件</h2>
+      <p>先下载并校验所有安装包，再依次安装。失败时停止，已完成的插件可以逐项回滚。</p>
+      <div class="line" v-for="row in queue" :key="row.id"><strong>{{row.name}}</strong><span>v{{row.version}} → v{{row.target}}</span></div>
+      <p v-if="queue.some(row=>row.id==='toolbox')">最后更新主程序并自动重启。请保存工作，断开隧道和相机，停止定时监测。</p>
+      <footer><button autofocus @click="all?.close()">取消</button>
+        <button class="primary" data-batch-confirm :disabled="!!updates.pending" @click="all?.close();updates.batch(queue)">确认全部更新</button>
+      </footer>
+    </dialog>
     <dialog ref="dialog" aria-labelledby="update-title">
       <template v-if="choice">
         <h2 id="update-title">{{actions[choice.action]}} {{choice.row.name}}</h2>
         <p v-if="choice.action==='remove'">卸载会移除已下载的插件版本并保留用户数据。稍后可恢复随附版本。</p>
         <p v-else-if="choice.action==='restore'">重新安装随附的 v{{choice.row.version}}，保留原有设置。</p>
         <p v-else-if="choice.row.id==='toolbox'">{{actions[choice.action]}}到 v{{choice.action==='rollback'?choice.row.previous:choice.row.target}} 后将重启 Toolbox。请先保存工作并结束正在运行的任务。</p>
-        <p v-else>将从 v{{choice.row.version}} 切换到 v{{choice.action==='rollback'?choice.row.previous:choice.row.target}}，并重新加载插件工作区。请先停止监测或等待当前任务结束。</p>
+        <p v-else>将从 v{{choice.row.version}} 切换到 v{{choice.action==='rollback'?choice.row.previous:choice.row.target}}，并重新加载插件工作区。请先结束相关连接和任务。</p>
         <footer><button autofocus @click="dialog?.close()">取消</button>
           <button :class="choice.action==='remove'?'danger':'primary'" data-confirm :disabled="!!updates.pending" @click="confirm">确认{{actions[choice.action]}}</button>
         </footer>

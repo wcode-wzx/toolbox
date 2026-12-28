@@ -43,7 +43,7 @@ fn main() {
                 std::thread::sleep(Duration::from_secs(if distribution || testing {
                     120
                 } else {
-                    30
+                    70
                 }));
                 eprintln!("Toolbox smoke test timed out");
                 std::process::exit(2);

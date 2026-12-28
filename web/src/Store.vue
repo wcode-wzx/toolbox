@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowUpRight, BadgeCheck, ChevronRight, Github, Package, RefreshCw, Search, ShieldCheck, X } from 'lucide-vue-next'
-import { useUpdates } from './updates'
+import { native, useUpdates } from './updates'
 import { host } from './api'
 import { openGithub } from './github'
 import { ui, useToolbox } from './store'
@@ -80,7 +80,6 @@ function ask(action:Operation){
 }
 const local=computed(()=>new Map(store.plugins.map(p=>[p.id,p])))
 const installed=(id:string)=>local.value.get(id)
-const native=(id:string)=>id==='cache'||id==='health'
 const updates=useUpdates()
 const list=computed(()=>catalog.value?.entries.map(p=>{
   if(!native(p.id))return p
@@ -113,7 +112,8 @@ async function load(mode:Mode){
   busy.value=true
   failure.value=''
   try {
-    catalog.value=await host<Catalog>('store_catalog',{mode})
+    const [catalogResult]=await Promise.all([host<Catalog>('store_catalog',{mode}),updates.check(mode!=='local')])
+    catalog.value=catalogResult
     if(mode!=='local' && catalog.value.source==='github')privateDownload.value=mode==='private'
     if(!categories.value.includes(category.value)) category.value=''
     if(!item.value) detail.value?.close()
@@ -192,7 +192,8 @@ async function launch(){
         <button v-if="catalog" class="outline" @click="reset">查看全部</button>
         <button v-else class="outline" @click="load('local')">重试</button>
       </div>
-      <p class="note">本机体检和缓存清理在更新中心独立管理。独立 Web 工具可从发布包安装，更新后保留上一个版本。</p>
+      <p v-if="updates.failure" class="warning">原生更新清单 · {{updates.failure}}</p>
+      <p class="note">五个原生插件可在更新中心批量更新、单独回滚和重新安装。独立 Web 工具可从发布包安装，更新后保留上一个版本。</p>
     </div>
     <dialog ref="detail" aria-label="插件详情" @cancel="e=>{if(store.packageJob)e.preventDefault()}" @close="selected='';confirm=undefined">
       <template v-if="item">
@@ -240,12 +241,12 @@ async function launch(){
         <footer v-else>
           <button class="outline" @click="visit(item)"><Github/>查看源码</button>
           <button v-if="item.release" class="outline" @click="visit(item,true)">查看发布页<ArrowUpRight/></button>
-          <button v-if="native(item.id)" class="outline" @click="detail?.close();router.push('/updates')">更新中心</button>
+          <button v-if="native(item.id)" class="outline" @click="detail?.close();router.push('/updates')">{{item.installedVersion?(item.update?'前往更新':'更新中心'):'前往安装'}}</button>
           <button v-if="plugin?.external" class="remove" @click="ask('uninstall')">卸载</button>
           <button v-if="item.previousVersion" class="outline" @click="ask('rollback')">回滚</button>
           <button v-if="plugin?.available && ui(plugin)" class="primary"
             :disabled="store.busy || store.opening.has(plugin.id)" @click="launch">{{plugin.enabled?'打开插件':'启用并打开'}}</button>
-          <button v-if="item.packageHash && !item.incompatibility && (!item.installedVersion || item.update)"
+          <button v-if="!native(item.id) && item.packageHash && !item.incompatibility && (!item.installedVersion || item.update)"
             class="primary" @click="ask(item.installedVersion?'update':'install')">{{item.installedVersion?'更新':'安装'}}</button>
         </footer>
       </template>

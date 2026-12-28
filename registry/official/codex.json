@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "codex",
   "name": "Codex 账号管家",
-  "version": "0.16.0",
+  "version": "1.0.0",
   "description": "多账号切换、额度查看、工作区快照与恢复",
   "category": "开发",
   "repository": "wcode-wzx/toolbox",

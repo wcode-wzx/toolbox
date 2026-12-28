@@ -12,3 +12,4 @@
 # Local update signing secrets
 *.key
 !updates/public.key
+!updates/v1/public.key

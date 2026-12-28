@@ -34,9 +34,15 @@ impl Client {
         manifest: &PluginManifest,
         version: &str,
         signal: StatusSignal,
+        probe: bool,
         progress: impl Fn(Value) + Send + 'static,
     ) -> Result<Self, String> {
         let mut cmd = Command::new(path);
+        if probe {
+            cmd.arg("--probe");
+        }
+        cmd.env_remove("TOOLBOX_SIGNING_KEY_PATH")
+            .env_remove("APPLE_APP_SPECIFIC_PASSWORD");
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -149,7 +155,7 @@ impl Client {
         }
         Ok(Pending {
             rx,
-            seconds: if matches!(command, "cache_scan" | "cache_clean") {
+            seconds: if !matches!(command, "ping" | "shutdown" | "can_shutdown") {
                 900
             } else {
                 5
@@ -170,6 +176,15 @@ impl Pending {
 }
 impl Drop for Client {
     fn drop(&mut self) {
+        if self.alive() {
+            let _ = self.request("shutdown", Value::Null);
+            for _ in 0..60 {
+                if matches!(self.child.get_mut().unwrap().try_wait(), Ok(Some(_))) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         let child = self.child.get_mut().unwrap();
         let _ = child.kill();
         let _ = child.wait();

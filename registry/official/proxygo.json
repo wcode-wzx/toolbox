@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "proxygo",
   "name": "ProxyGo",
-  "version": "0.2.1",
+  "version": "1.0.0",
   "description": "SSH 反向代理隧道、远程镜像源体检与 Docker 配置",
   "category": "网络",
   "repository": "wcode-wzx/toolbox",

@@ -56,8 +56,10 @@ impl Artifact {
         )
     }
     pub fn validate(&self) -> Result<(), String> {
-        if !matches!(self.id.as_str(), "toolbox" | "cache" | "health")
-            || self.api != 1
+        if !matches!(
+            self.id.as_str(),
+            "toolbox" | "cache" | "health" | "frameport" | "proxygo" | "codex"
+        ) || self.api != 1
             || self.size == 0
             || self.size > MAX_SIZE
             || self.sha256.len() != 64

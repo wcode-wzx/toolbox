@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the native host and bundle the sidecar from that exact Cargo invocation.
+# Build the native host and bundle the five workers from this Cargo invocation.
 set -eu
 cd "$(dirname "$0")/.."
 . ./env.sh
@@ -29,11 +29,9 @@ with (stage / 'artifacts.jsonl').open() as messages:
             binaries['toolbox-desktop'] = msg['executable']
         if msg['reason'] == 'build-script-executed' and 'toolbox-desktop' in msg['package_id']:
             native = pathlib.Path(dict(msg['env'])['TOOLBOX_NATIVE_DIR'])
-            for name in ('plugin-health','plugin-cache'):
+            for name in ('plugin-health','plugin-cache','plugin-proxygo','plugin-frameport','plugin-codex'):
                 binaries[name] = native/name
-        if msg['reason'] == 'build-script-executed' and 'plugin-frameport'  in msg['package_id']:
-            binaries['frameport-bridge'] = pathlib.Path(msg['out_dir']) / 'frameport-bridge'
-for name in ('toolbox-desktop', 'frameport-bridge', 'plugin-health', 'plugin-cache'):
+for name in ('toolbox-desktop', 'plugin-health', 'plugin-cache','plugin-proxygo','plugin-frameport','plugin-codex'):
     shutil.copy(binaries[name], contents / 'MacOS' / name)
 desktop = pathlib.Path('apps/desktop')
 cfg = json.loads((desktop / 'tauri.conf.json').read_text())
@@ -61,10 +59,17 @@ cp apps/desktop/icons/icon.icns "$res/"
   cp "$goroot/LICENSE" "$res/Licenses/go.txt"
 )
 plutil -lint "$out/Contents/Info.plist"
-for name in frameport-bridge plugin-health plugin-cache; do
-  codesign --force --sign - "$bin/$name"
+sign_code() {
+  if [ -n "${TOOLBOX_MACOS_IDENTITY:-}" ]; then
+    codesign --force --timestamp --options runtime --sign "$TOOLBOX_MACOS_IDENTITY" "$1"
+  else
+    codesign --force --sign - "$1"
+  fi
+}
+for name in plugin-proxygo plugin-frameport plugin-codex plugin-health plugin-cache; do
+  sign_code "$bin/$name"
 done
-codesign --force --sign - "$out"
+sign_code "$out"
 codesign --verify --deep --strict "$out"
 if [ -d "$dir/Toolbox.app" ]; then
   mv "$dir/Toolbox.app" "$(mktemp -d "$dir/previous.XXXXXX")/"

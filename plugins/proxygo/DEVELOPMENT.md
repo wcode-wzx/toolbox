@@ -2,6 +2,10 @@
 
 [使用说明](README.md) · [版本记录](CHANGELOG.md) · [通用开发规范](../../docs/plugins.md)
 
+## 独立进程
+
+`plugin-proxygo` 使用 [协议 v1](../../crates/native-runtime/src/lib.rs)。标准输出专供 JSON 消息，日志不能混入。保留原有主机、自动连接选项和变更记录。试装使用 `--probe`，不会自动连接 SSH。切换版本前请先断开隧道。 执行 `scripts/test-updates.sh` 验证批量更新和恢复。
+
 ## 状态与配置
 
 - [命令入口](src/lib.rs)负责主机配置、导入与命令注册。新增命令沿用 `proxygo_` 前缀。修改配置时先校验，持久化成功后再替换内存状态。保持主机 ID、既有恢复记录和自动连接设置兼容。

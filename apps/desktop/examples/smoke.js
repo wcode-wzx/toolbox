@@ -11,7 +11,10 @@
   // WebKit can mark an occluded window hidden even when macOS still reports
   // it focused. Reopen via the tray before each foreground workspace check.
   const foreground = async () => {
-    if (document.hidden) await invoke('smoke_close')
+    for(let attempt=0;document.hidden && attempt<3;attempt++){
+      await invoke('smoke_close')
+      await new Promise(resolve=>setTimeout(resolve,100))
+    }
     await wait(() => !document.hidden, '工作区窗口可见')
   }
   const expectBlocked = async (command,args) => {
@@ -44,7 +47,7 @@
     await wait(() => statuses.some(s => s.proxygo?.state === 'idle'), '插件启动事件')
     if ((await invoke('host_runtime_status')).proxygo?.state !== 'idle') throw Error('状态快照无效')
     await invoke('smoke_close')
-    await wait(() => !document.hidden, '托盘重新打开')
+    await foreground()
     const summary = await invoke('proxygo_overview')
     if (summary.hosts !== 0) throw Error('测试配置未隔离')
     root.querySelector('#new-host').click()

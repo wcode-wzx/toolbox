@@ -24,6 +24,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             return;
         }
         api.prevent_close();
+        crate::native::hidden(window.app_handle());
         // Keep the window available if a busy plugin vetoes the fallback exit.
         if window.app_handle().tray_by_id(TRAY_ID).is_none() || window.hide().is_err() {
             window.app_handle().exit(0);

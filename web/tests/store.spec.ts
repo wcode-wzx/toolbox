@@ -41,7 +41,7 @@ test.beforeEach(async({page})=>{
           calls.push(args.mode)
           const remote=args.mode!=='local'
           const entries=plugins.map(p=>({...p,installedVersion:p.runtime==='builtin'?p.version:null,
-            update:remote&&p.id==='cache',version:remote&&p.id==='cache'?'0.2.0':p.version,
+            update:remote&&p.id==='cache',version:remote&&p.id==='cache'?'1.1.0':p.version,
             permissions:p.capabilities,addedPermissions:[],incompatibility:null}))
           const version=(window as any).sampleVersion
           if(version)entries.push({...sample,version,installedVersion:localVersion,previousVersion:previous,
@@ -83,8 +83,8 @@ test('lazy store, filters and offline / CLI version checks',async({page},testInf
   await expect(page.getByRole('article')).toHaveCount(1)
   await page.getByRole('button',{name:'缓存清理 详情'}).click()
   const modal=page.getByRole('dialog')
-  await expect(modal).toContainText('0.1.0')
-  await expect(modal).toContainText('0.2.0')
+  await expect(modal).toContainText('1.0.0')
+  await expect(modal).toContainText('1.1.0')
   await expect(modal).toContainText('cache-cleanup')
   await modal.getByText('查看源码').click()
   await page.keyboard.press('Escape')

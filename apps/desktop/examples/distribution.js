@@ -20,6 +20,10 @@
   const shop='.rail a[href="#/store"]'
   const details='.marketplace [data-id="dedup"] button.launch:enabled'
   try {
+    await click('.rail a[href="#/updates"]')
+    await wait(()=>find('.update-center header button:enabled')&&document.querySelectorAll('.update-center article').length===6,'原生组件')
+    const report=await invoke('host_updates',{channel:'stable',refresh:true})
+    if(!report.checked||report.rows.length!==6||report.rows.some(row=>row.warning||row.removed))throw Error('正式签名通道验证失败')
     await click(shop)
     await button('检查更新')
     await wait(()=>find('.marketplace .source')?.textContent.includes('GitHub 索引'),'公开索引',20000)
