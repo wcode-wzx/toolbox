@@ -16,7 +16,13 @@ const router = createRouter({
     { path:'/:other(.*)', redirect:'/' },
   ],
 })
-router.beforeEach(async to => {
-  if (to.name === 'plugin' && !await store.open(String(to.params.id))) return '/'
+router.beforeEach(async (to, from) => {
+  if (to.name === 'plugin' && !await store.open(String(to.params.id))) return from.name ? false : '/'
+})
+// Only mount a workspace when its navigation actually completes.
+router.afterEach((to, _, failure) => {
+  if (failure || to.name !== 'plugin') return
+  const id = String(to.params.id)
+  if (!store.loaded.includes(id)) store.loaded.push(id)
 })
 store.load().then(() => app.use(router).mount('#toolbox'))

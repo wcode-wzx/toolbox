@@ -1,23 +1,16 @@
-<script setup lang="ts">
-import {onActivated,onDeactivated,ref,watch} from 'vue'
+<script lang="ts">
+import {createWidgetSource} from '../../src/widgetSource'
 import {action,type Summary} from './api'
-const props=defineProps<{started:boolean;visible:boolean}>()
-const mounted=ref(true), summary=ref<Summary|null>(null)
-onActivated(()=>mounted.value=true)
-onDeactivated(()=>mounted.value=false)
-watch(()=>mounted.value && props.started && props.visible,(on,_,cleanup)=>{
-  if (!on) return
-  let stopped=false, timer:number
-  cleanup(()=>{stopped=true;clearTimeout(timer)})
-  async function update(){
-    const next=await action<Summary|null>('overview').catch(()=>null)
-    if (!stopped){summary.value=next;timer=window.setTimeout(update,5000)}
-  }
-  update()
-},{immediate:true})
+const useSummary=createWidgetSource(()=>action<Summary|null>('overview'), 5000)
+</script>
+<script setup lang="ts">
+const props=defineProps<{started:boolean, visible:boolean}>()
+const {summary, failure}=useSummary(props)
 </script>
 <template>
-  <p v-if="!started || !summary">打开账号管家后可查看本机账号和目录数量</p>
+  <p v-if="failure" class="error">暂时无法读取账号状态</p>
+  <p v-else-if="started && summary===undefined">正在读取…</p>
+  <p v-else-if="!started || !summary">打开账号管家后可查看本机账号和目录数量</p>
   <template v-else>
     <div class="metrics">
       <span><b>{{summary.total}}</b>{{summary.demo?'示例账号':'账号'}}</span>

@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, ArrowUpRight, Camera, Check, ChevronsLeftRight, LayoutGrid, PanelsTopLeft,
   Pin, PinOff, Plus, SlidersHorizontal, Terminal, X, Box, Laptop, PencilLine } from 'lucide-vue-next'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { move, reason, toggle, ui, useToolbox } from './store'
 import type { Plugin } from './api'
 
 defineProps<{visible:boolean}>()
 const router = useRouter()
+const route = useRoute()
 const store = useToolbox()
 const dialog = ref<HTMLDialogElement>()
 const managing = ref(false)
 const editing = ref(false)
+watch(() => store.selected.length, count => { if (!count) editing.value = false })
 const disabling = ref<Plugin>()
+const cancelButton = ref<HTMLButtonElement>()
 const error = ref('')
 const platform: Record<string,string> = {macos:'macOS', windows:'Windows', linux:'Linux'}
 const icon = (p: Plugin) => ui(p)?.icon ?? ({frameport:Camera,codex:Terminal}[p.id] || Box)
@@ -24,12 +27,28 @@ function show(manage:boolean) {
   disabling.value = undefined
   dialog.value?.showModal()
 }
+function confirmDisable(p:Plugin) {
+  error.value = ''
+  disabling.value = p
+  nextTick(() => cancelButton.value?.focus())
+}
+function cancel() {
+  if (store.busy) return
+  if (!disabling.value) return dialog.value?.close()
+  const id = disabling.value.id
+  disabling.value = undefined
+  error.value = ''
+  nextTick(() => dialog.value?.querySelector<HTMLButtonElement>('[data-id="'+CSS.escape(id)+'"] [role=switch]')?.focus())
+}
 async function change(p: Plugin, enabled:boolean, startup:boolean) {
   error.value = ''
   try {
     await store.configure(p,enabled,startup)
-    disabling.value = undefined
-  } catch(e) { error.value = String(e) }
+    if (disabling.value) cancel()
+  } catch(e) {
+    if (dialog.value?.open) error.value = String(e)
+    else store.error = String(e)
+  }
 }
 function updateStartup(p: Plugin, event: Event) {
   const input = event.target as HTMLInputElement
@@ -39,13 +58,13 @@ function updateStartup(p: Plugin, event: Event) {
 function open(p: Plugin) {
   if (p.available && ui(p)) {
     if (p.enabled) router.push('/plugin/'+p.id)
-    else show(true)
+    else change(p,true,p.startup)
   }
 }
 </script>
 
 <template>
-  <div class="home">
+  <div class="home" @keydown.esc="!dialog?.open && (editing=false)">
     <div class="canvas">
       <header class="page-title"><h1>首页</h1></header>
       <section>
@@ -57,17 +76,18 @@ function open(p: Plugin) {
           <article v-for="p in store.ordered" :key="p.id" class="card" :data-id="p.id">
             <div class="card-top">
               <span class="app-icon"><component :is="icon(p)" /></span>
+              <h3>{{p.name}}</h3>
               <button v-if="p.available && p.enabled" :aria-label="(pinned(p)?'取消固定 ':'固定 ')+p.name"
                 :title="pinned(p)?'取消固定到侧栏':'固定到侧栏'" :aria-pressed="pinned(p)"
-                @click="toggle(store.layout.unpinned, p.id)"><Pin/></button>
+                @click="toggle(store.layout.unpinned, p.id)"><Pin v-if="pinned(p)"/><PinOff v-else/></button>
             </div>
-            <h3>{{p.name}}</h3>
             <p>{{p.description}}</p>
             <footer>
               <span class="badge" :class="{live:p.available && p.enabled && !p.error, failed:p.error}">{{reason(p)}}</span>
               <span>v{{p.version}}</span>
               <button v-if="p.available && ui(p)" class="launch" :aria-label="(p.enabled?'打开 ':'启用 ')+p.name"
-                @click="open(p)">{{p.enabled?'打开':'启用'}}<ArrowUpRight/></button>
+                :aria-busy="store.opening.has(p.id)" :disabled="store.busy || store.opening.has(p.id)"
+                @click="open(p)">{{store.opening.has(p.id)?'启动中…':p.enabled?'打开':'启用'}}<ArrowUpRight v-if="p.enabled && !store.opening.has(p.id)"/></button>
               <span v-else class="platform"><Laptop/>{{ p.platforms.map(k => platform[k]).join(' / ') }}</span>
             </footer>
             <p v-if="p.error" class="error">{{p.error}}</p>
@@ -78,7 +98,7 @@ function open(p: Plugin) {
         <header>
           <h2>小组件</h2>
           <div class="tools">
-            <button v-if="store.selected.length" class="subtle" @click="editing=!editing">
+            <button v-if="store.selected.length" class="subtle" :aria-pressed="editing" @click="editing=!editing">
               <Check v-if="editing"/><PencilLine v-else/>{{editing?'完成':'编辑布局'}}
             </button>
             <button v-if="store.selected.length && available.length" class="outline" @click="show(false)"><Plus/>添加小组件</button>
@@ -86,34 +106,35 @@ function open(p: Plugin) {
         </header>
         <div v-if="!store.selected.length" class="empty">
           <div class="tiles"><PanelsTopLeft /><LayoutGrid /></div>
-          <strong>{{available.length ? '添加常用小组件' : '暂无可用小组件'}}</strong>
-          <p>{{available.length ? '在首页查看你关心的插件信息' : '启用提供小组件的插件后，即可在这里添加'}}</p>
+          <div><strong>{{available.length ? '添加常用小组件' : '暂无可用小组件'}}</strong>
+            <p>{{available.length ? '在首页查看你关心的插件信息' : '启用提供小组件的插件后，即可在这里添加'}}</p>
+          </div>
           <button v-if="available.length" class="primary" @click="show(false)"><Plus/>添加小组件</button>
         </div>
         <div v-else class="widget-grid">
           <article v-for="(w,i) in store.selected" :key="w.key" class="widget" :class="{wide:store.layout.wide.includes(w.key)}">
             <header>
-              <button @click="open(w.plugin)"><component :is="w.icon"/>{{w.name}}</button>
+              <button :disabled="store.busy || store.opening.has(w.plugin.id)" @click="open(w.plugin)"><component :is="w.icon"/>{{w.name}}</button>
               <div v-if="editing" class="tools">
-                <button title="前移" :disabled="!i" @click="move(store.layout.widgets,w.key,-1)"><ArrowUp/></button>
-                <button title="后移" :disabled="i===store.selected.length-1" @click="move(store.layout.widgets,w.key,1)"><ArrowDown/></button>
-                <button title="切换宽度" @click="toggle(store.layout.wide,w.key)"><ChevronsLeftRight/></button>
+                <button title="前移" :disabled="!i" @click="store.moveWidget(i,-1)"><ArrowUp/></button>
+                <button title="后移" :disabled="i===store.selected.length-1" @click="store.moveWidget(i,1)"><ArrowDown/></button>
+                <button title="切换宽度" :aria-pressed="store.layout.wide.includes(w.key)" @click="toggle(store.layout.wide,w.key)"><ChevronsLeftRight/></button>
                 <button title="移除" @click="toggle(store.layout.widgets,w.key)"><X/></button>
               </div>
               <span v-else>{{w.plugin.name}}</span>
             </header>
-            <component :is="w.component" :kind="w.id" :visible="visible" :started="w.plugin.started"/>
+            <component :is="w.component" :kind="w.id" :visible="visible && route.name==='home'" :started="w.plugin.started"/>
           </article>
         </div>
       </section>
     </div>
-    <dialog ref="dialog" :aria-label="managing?'管理插件':'添加小组件'">
-      <header><h2>{{managing?'管理插件':'添加小组件'}}</h2><button aria-label="关闭" @click="dialog?.close()"><X/></button></header>
+    <dialog ref="dialog" :aria-label="managing?'管理插件':'添加小组件'" @cancel.prevent="cancel">
+      <header><h2>{{managing?'管理插件':'添加小组件'}}</h2><button :disabled="store.busy" aria-label="关闭" @click="cancel"><X/></button></header>
       <template v-if="disabling">
         <h3>停用 {{disabling.name}}？</h3>
         <p>将停止该插件的后台服务，未保存的表单会丢失。已保存的配置和小组件布局会保留。</p>
         <div class="actions">
-          <button class="outline" @click="disabling=undefined; error=''">取消</button>
+          <button ref="cancelButton" class="outline" :disabled="store.busy" @click="cancel">取消</button>
           <button class="danger" :disabled="store.busy" @click="change(disabling,false,disabling.startup)">确认停用</button>
         </div>
       </template>
@@ -122,7 +143,7 @@ function open(p: Plugin) {
           <span class="app-icon"><component :is="icon(p)"/></span>
           <div class="info"><strong>{{p.name}}</strong>
             <label v-if="p.available && p.background">
-              <input type="checkbox" :checked="p.startup" :disabled="!p.enabled || store.busy"
+              <input type="checkbox" :checked="p.startup" :disabled="!p.enabled || store.busy || store.opening.has(p.id)"
                 @change="updateStartup(p,$event)">随 Toolbox 启动
             </label>
             <p v-else>{{reason(p)}}</p>
@@ -132,8 +153,8 @@ function open(p: Plugin) {
           <button :disabled="!p.enabled" :title="pinned(p)?'取消固定':'固定到侧栏'" @click="toggle(store.layout.unpinned,p.id)">
             <PinOff v-if="!pinned(p)"/><Pin v-else/>
           </button>
-          <button role="switch" :aria-label="p.name" :aria-checked="p.enabled" :disabled="!p.available || !ui(p) || store.busy"
-            @click="p.enabled ? disabling=p : change(p,true,p.startup)"/>
+          <button role="switch" :aria-label="p.name" :aria-checked="p.enabled" :disabled="!p.available || !ui(p) || store.busy || store.opening.has(p.id)"
+            @click="p.enabled ? confirmDisable(p) : change(p,true,p.startup)"/>
         </div>
       </template>
       <template v-else>

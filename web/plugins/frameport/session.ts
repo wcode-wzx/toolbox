@@ -266,10 +266,11 @@ export function useSession(visible:()=>boolean) {
     } catch(e) { error.value=String(e) }
     finally { polling=false }
   }
-  watch(active,(on,_,cleanup)=>{
+  const idle=computed(()=>!!status.value && !info.value && !transferring.value && !retryAt.value && !status.value.busy)
+  watch([active,idle],([on,quiet],previous,cleanup)=>{
     if (!on) return
-    poll()
-    const timer=window.setInterval(poll,800)
+    if (!previous[0]) poll()
+    const timer=window.setInterval(poll,quiet?5000:800)
     cleanup(()=>clearInterval(timer))
   },{immediate:true})
 

@@ -4,9 +4,7 @@ mod local_health;
 use plugin_api::{PluginManifest, PluginRuntime, PluginStatus};
 use std::{
     process::Command,
-    sync::mpsc,
     thread::{self, JoinHandle},
-    time::Duration,
 };
 use tauri::{ipc::Invoke, AppHandle, Manager, Wry};
 
@@ -28,7 +26,7 @@ fn desktop_command(program: &str) -> Command {
 
 struct HealthRuntime {
     monitor: local_health::Monitor,
-    worker: Option<(mpsc::Sender<()>, JoinHandle<()>)>,
+    worker: Option<JoinHandle<()>>,
 }
 
 pub fn manifest() -> PluginManifest {
@@ -63,19 +61,15 @@ impl PluginRuntime for HealthRuntime {
             return Ok(());
         }
         let monitor = self.monitor.clone();
-        let (stop, rx) = mpsc::channel();
+        monitor.activate()?;
         let worker = thread::Builder::new()
             .name("health-monitor".into())
-            .spawn(move || {
-                while let Err(mpsc::RecvTimeoutError::Timeout) =
-                    rx.recv_timeout(Duration::from_millis(500))
-                {
-                    monitor.tick();
-                }
-            })
-            .map_err(|e| e.to_string())?;
-        self.monitor.activate()?;
-        self.worker = Some((stop, worker));
+            .spawn(move || monitor.run_schedule())
+            .map_err(|e| {
+                self.monitor.reset();
+                e.to_string()
+            })?;
+        self.worker = Some(worker);
         Ok(())
     }
     fn status(&self) -> PluginStatus {
@@ -95,11 +89,16 @@ impl PluginRuntime for HealthRuntime {
         }
     }
     fn shutdown(&mut self) {
-        if let Some((stop, worker)) = self.worker.take() {
-            let _ = stop.send(());
+        if let Some(worker) = self.worker.take() {
+            self.monitor.reset();
             let _ = worker.join();
         }
-        self.monitor.reset();
+    }
+}
+
+impl Drop for HealthRuntime {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

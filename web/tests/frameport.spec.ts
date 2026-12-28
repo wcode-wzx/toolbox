@@ -144,3 +144,15 @@ test('leaving legacy card mode releases the shutter before returning',async({pag
   await page.getByRole('link',{name:'Frameport'}).click()
   await expect(page.getByRole('heading',{name:/本地图库/})).toBeVisible()
 })
+
+test('idle camera polling slows down and reactivation refreshes immediately',async({page})=>{
+  await fixture(page)
+  const reads=async()=> (await calls(page)).filter((v:any)=>v.op==='status').length
+  await expect.poll(reads).toBe(1)
+  await page.waitForTimeout(1700)
+  expect(await reads()).toBe(1)
+  await page.getByRole('link',{name:'首页'}).click()
+  await expect(page.locator('.home')).toBeVisible()
+  await page.getByRole('link',{name:'Frameport'}).click()
+  await expect.poll(reads).toBe(2)
+})

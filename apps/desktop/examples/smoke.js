@@ -14,6 +14,7 @@
   try {
     const id = 'proxygo'
     const button = await wait(() => document.querySelector('.launch'), '首页')
+    await wait(() => document.querySelector('.rail img.logo')?.naturalWidth > 0, 'Toolbox 图标')
     await expectBlocked('proxygo_list_hosts')
     button.click()
     const root = await wait(() => document.querySelector('.proxygo-workspace'), 'ProxyGo')

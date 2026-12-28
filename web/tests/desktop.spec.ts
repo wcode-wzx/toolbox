@@ -152,3 +152,115 @@ test('navigation rail shows names on hover and keyboard focus without opening to
   await expect(page.locator('.proxygo-workspace')).toBeVisible()
   await expect(tip).toHaveCount(0)
 })
+
+test('desktop icon loads and home controls fit the minimum window',async({page},info)=>{
+  await page.setViewportSize({width:1024,height:640})
+  const icon=page.getByRole('img',{name:'Toolbox'})
+  await expect(icon).toHaveJSProperty('naturalWidth',1024)
+  await expect(page.getByRole('button',{name:'添加小组件'})).toBeInViewport({ratio:1})
+  await page.screenshot({path:info.outputPath('compact.png')})
+})
+
+test('widget moves skip hidden slots, cancel preserves focus, and enable restores the layout',async({page})=>{
+  await page.getByRole('button',{name:'添加小组件'}).click()
+  for (const name of ['隧道连接','相机状态','网络体检']) {
+    await page.getByRole('dialog').locator('.line').filter({hasText:name}).getByText('添加',{exact:true}).click()
+  }
+  await page.getByRole('button',{name:'完成'}).click()
+  await page.getByText('管理插件').click()
+  const toggle=page.getByRole('switch',{name:'Frameport'})
+  await toggle.click()
+  await expect(page.getByRole('button',{name:'取消',exact:true})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(toggle).toBeFocused()
+  await toggle.click()
+  await page.getByText('确认停用').click()
+  await expect(toggle).not.toBeChecked()
+  await page.keyboard.press('Escape')
+  await page.getByText('编辑布局').click()
+  await page.getByTitle('前移').last().click()
+  const names=page.locator('.widget header > button')
+  await expect(names).toHaveText(['网络体检','隧道连接'])
+  await page.getByRole('button',{name:'启用 Frameport'}).click()
+  await expect(names).toHaveText(['网络体检','相机状态','隧道连接'])
+  expect(await commands(page)).not.toContain('host_open_plugin')
+  await page.reload()
+  await expect(names).toHaveText(['网络体检','相机状态','隧道连接'])
+})
+
+test('repeated launch shares a request and a late failure cannot redirect another workspace',async({page})=>{
+  await page.evaluate(()=>{
+    const w=window as any, core=w.__TAURI__.core, invoke=core.invoke
+    core.invoke=async(cmd:string,args:any)=>{
+      if(cmd==='host_open_plugin' && args.id==='proxygo' && !w.released) {
+        w.attempts=(w.attempts||0)+1
+        await new Promise(resolve=>w.release=resolve)
+        w.released=true
+        throw Error('模拟启动失败')
+      }
+      return invoke(cmd,args)
+    }
+  })
+  const link=page.getByRole('link',{name:'ProxyGo'})
+  await link.click()
+  await expect(page.getByRole('button',{name:'打开 ProxyGo'})).toBeDisabled()
+  await link.click()
+  await page.getByRole('link',{name:'本机体检'}).click()
+  await expect(page.getByRole('heading',{name:'本机体检'})).toBeVisible()
+  expect(await page.evaluate(()=>(window as any).attempts)).toBe(1)
+  await page.evaluate(()=>(window as any).release())
+  await expect(page.getByRole('alert')).toContainText('模拟启动失败')
+  await expect(page.getByRole('heading',{name:'本机体检'})).toBeVisible()
+  await link.click()
+  await expect(page.locator('#welcome')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a slow host read is not superseded by polling and never flashes an empty list',async({page})=>{
+  await page.evaluate(()=>{
+    const w=window as any, core=w.__TAURI__.core, invoke=core.invoke
+    core.invoke=async(cmd:string,args:any)=>{
+      const result=await invoke(cmd,args)
+      if(cmd==='proxygo_list_hosts' && !w.release) await new Promise(resolve=>w.release=resolve)
+      return result
+    }
+  })
+  await page.getByRole('link',{name:'ProxyGo'}).click()
+  await expect(page.getByText('正在读取主机…')).toBeVisible()
+  await page.waitForTimeout(1150)
+  expect((await commands(page)).filter(c=>c==='proxygo_list_hosts')).toHaveLength(1)
+  await expect(page.locator('#welcome')).toHaveCount(0)
+  await page.evaluate(()=>(window as any).release())
+  await expect(page.locator('#welcome')).toBeVisible()
+})
+
+test('widget polling stops outside home and ignores late results after return',async({page})=>{
+  await page.getByRole('link',{name:'ProxyGo'}).click()
+  await expect(page.locator('#welcome')).toBeVisible()
+  await page.getByRole('link',{name:'首页'}).click()
+  await page.evaluate(()=>{
+    const w=window as any, core=w.__TAURI__.core, invoke=core.invoke
+    core.invoke=async(cmd:string,args:any)=>{
+      const data=await invoke(cmd,args)
+      if(cmd==='proxygo_overview' && !w.release){
+        await new Promise(resolve=>w.release=resolve)
+        return {...data,connected:3}
+      }
+      return data
+    }
+  })
+  await page.getByRole('button',{name:'添加小组件'}).click()
+  await page.getByRole('button',{name:'添加',exact:true}).first().click()
+  await page.getByRole('button',{name:'完成'}).click()
+  await expect(page.locator('.widget')).toContainText('正在读取')
+  await page.getByRole('link',{name:'本机体检'}).click()
+  await expect(page.getByRole('heading',{name:'本机体检'})).toBeVisible()
+  await page.getByRole('link',{name:'首页'}).click()
+  await expect(page.locator('.widget')).toContainText('2 / 4')
+  await page.evaluate(()=>(window as any).release())
+  await expect(page.locator('.widget')).toContainText('2 / 4')
+  await page.getByRole('link',{name:'本机体检'}).click()
+  await expect(page.getByRole('heading',{name:'本机体检'})).toBeVisible()
+  await page.waitForTimeout(2150)
+  expect((await commands(page)).filter(c=>c==='proxygo_overview')).toHaveLength(2)
+})

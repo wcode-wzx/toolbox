@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref,watch,watchEffect} from 'vue'
+import {computed,onBeforeUnmount,ref,shallowRef,watch,watchEffect} from 'vue'
 import {HardDrive,RefreshCw,Trash2} from 'lucide-vue-next'
 import {createApi} from '../../src/api'
 import {bytes,summary} from './summary'
@@ -9,9 +9,10 @@ const api=createApi('cache')
 const dialog=ref<HTMLDialogElement>()
 type Target={id:string,name:string,available:boolean,cleanable:boolean,size_bytes:number,description:string,detail:string,path:string}
 type Progress={percent:number,message:string}
-const targets=ref<Target[]>([]),ids=ref<string[]>([])
+const targets=shallowRef<Target[]>([]),ids=ref<string[]>([])
 const busy=ref(''),scannedAt=ref(0),error=ref(''),progress=ref<Progress>()
-const available=computed(()=>targets.value.filter(t=>t.cleanable && t.available && t.size_bytes))
+const canClean=(t:Target)=>t.cleanable && t.available && t.size_bytes>0
+const available=computed(()=>targets.value.filter(canClean))
 const total=computed(()=>available.value.reduce((n,t)=>n+t.size_bytes,0))
 async function scan() {
   busy.value='正在扫描…'
@@ -22,7 +23,7 @@ async function scan() {
     const result=await api<{targets:Target[],scanned_at:number}>('scan')
     targets.value=result.targets
     scannedAt.value=result.scanned_at
-  }catch(e){targets.value=[];error.value=String(e)}
+  }catch(e){targets.value=[];scannedAt.value=0;error.value=String(e)}
   finally{busy.value=''}
 }
 watch(()=>props.active,active=>{
@@ -68,7 +69,7 @@ async function clean(){
       <p v-if="error" class="error">{{error}}</p>
       <p v-if="!targets.length && !busy && !error">没有发现可扫描的缓存。</p>
       <label v-for="t in targets" :key="t.id" class="line">
-        <input type="checkbox" v-model="ids" :value="t.id" :disabled="!!busy||!available.includes(t)"/>
+        <input type="checkbox" v-model="ids" :value="t.id" :disabled="!!busy||!canClean(t)"/>
         <span class="info"><strong>{{t.name}}</strong><small>{{t.detail||t.description}}</small><small>{{t.path}}</small></span>
         {{t.available?bytes(t.size_bytes):'不可用'}}
       </label>

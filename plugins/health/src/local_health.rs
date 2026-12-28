@@ -9,7 +9,7 @@ use std::{
     net::IpAddr,
     path::PathBuf,
     process::{Command, Stdio},
-    sync::{Arc, Mutex},
+    sync::{Arc, Condvar, Mutex},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -534,7 +534,10 @@ struct State {
 }
 
 #[derive(Default, Clone)]
-pub struct Monitor(Arc<Mutex<State>>);
+pub struct Monitor {
+    state: Arc<Mutex<State>>,
+    wake: Arc<Condvar>,
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -594,46 +597,65 @@ impl State {
 
 impl Monitor {
     pub(crate) fn activate(&self) -> Result<(), String> {
-        self.0.lock().map_err(|_| "本机体检状态不可用")?.active = true;
+        self.state.lock().map_err(|_| "本机体检状态不可用")?.active = true;
         Ok(())
     }
 
     pub(crate) fn reset(&self) {
-        if let Ok(mut state) = self.0.lock() {
+        if let Ok(mut state) = self.state.lock() {
             *state = State {
                 generation: state.generation.wrapping_add(1),
                 ..State::default()
             };
         }
+        self.wake.notify_one();
     }
 
     pub(crate) fn running(&self) -> bool {
-        self.0.lock().is_ok_and(|state| state.snapshot.running)
+        self.state.lock().is_ok_and(|state| state.snapshot.running)
     }
 
     pub(crate) fn interval(&self) -> u32 {
-        self.0.lock().map_or(0, |state| state.snapshot.minutes)
+        self.state.lock().map_or(0, |state| state.snapshot.minutes)
     }
 
-    // Scheduled checks continue when the workspace is hidden.
-    pub fn tick(&self) {
-        if let Ok(mut state) = self.0.lock() {
-            if let Some(settings) = state.due(Instant::now()) {
-                self.launch(settings, state.generation);
+    // No periodic wakeups without a schedule. Recheck the deadline after
+    // every notification, including completion of a long-running check.
+    fn wait_for_check(&self) -> Option<(Settings, u64)> {
+        let mut state = self.state.lock().ok()?;
+        while state.active {
+            let now = Instant::now();
+            if let Some(settings) = state.due(now) {
+                return Some((settings, state.generation));
             }
+            state = match &state.schedule {
+                Some((_, deadline)) if !state.snapshot.running => {
+                    let delay = deadline.saturating_duration_since(now);
+                    self.wake.wait_timeout(state, delay).ok()?.0
+                }
+                _ => self.wake.wait(state).ok()?,
+            };
+        }
+        None
+    }
+
+    pub(crate) fn run_schedule(&self) {
+        while let Some((settings, generation)) = self.wait_for_check() {
+            self.launch(settings, generation);
         }
     }
 
     fn launch(&self, settings: Settings, generation: u64) {
-        let inner = self.0.clone();
+        let monitor = self.clone();
         tauri::async_runtime::spawn(async move {
             let result = tauri::async_runtime::spawn_blocking(move || check(&settings))
                 .await
                 .map_err(|_| "体检任务中断，请重试".to_string());
-            if let Ok(mut state) = inner.lock() {
+            if let Ok(mut state) = monitor.state.lock() {
                 // Discard a late result after shutdown and reactivation.
                 if state.generation == generation {
                     state.finish(result);
+                    monitor.wake.notify_one();
                 }
             }
         });
@@ -675,7 +697,7 @@ impl Snapshot {
 
 #[tauri::command(rename = "health_overview")]
 pub fn overview(monitor: tauri::State<'_, Monitor>) -> Result<Overview, String> {
-    let state = monitor.0.lock().map_err(|_| "本机体检状态不可用")?;
+    let state = monitor.state.lock().map_err(|_| "本机体检状态不可用")?;
     if !state.active {
         return Err("本机体检已停用".into());
     }
@@ -687,7 +709,7 @@ pub fn local_health(
     request: Action,
     monitor: tauri::State<'_, Monitor>,
 ) -> Result<Snapshot, String> {
-    let mut state = monitor.0.lock().map_err(|_| "本机体检状态不可用")?;
+    let mut state = monitor.state.lock().map_err(|_| "本机体检状态不可用")?;
     if !state.active {
         return Err("本机体检已停用".into());
     }
@@ -696,10 +718,12 @@ pub fn local_health(
         Action::Run { settings, minutes } => {
             let settings = state.start(settings, minutes, Instant::now())?;
             monitor.launch(settings, state.generation);
+            monitor.wake.notify_one();
         }
         Action::Stop => {
             state.schedule = None;
             state.snapshot.minutes = 0;
+            monitor.wake.notify_one();
         }
         Action::Clear => {
             if state.snapshot.running {
@@ -828,24 +852,47 @@ mod tests {
         runtime.start().unwrap();
         runtime.start().unwrap();
         monitor
-            .0
+            .state
             .lock()
             .unwrap()
             .start(Settings::default(), 5, Instant::now())
             .unwrap();
         assert!(runtime.can_shutdown().is_err());
         assert!(matches!(runtime.status(), PluginStatus::Busy(_)));
-        monitor.0.lock().unwrap().finish(Ok(Report::default()));
+        monitor.state.lock().unwrap().finish(Ok(Report::default()));
         assert!(matches!(runtime.status(), PluginStatus::Running(_)));
         runtime.can_shutdown().unwrap();
         runtime.shutdown();
         assert!(runtime.worker.is_none());
-        assert!(!monitor.0.lock().unwrap().active);
+        assert!(!monitor.state.lock().unwrap().active);
         runtime.start().unwrap();
         assert_eq!(runtime.status(), PluginStatus::Idle);
-        assert!(monitor.0.lock().unwrap().snapshot.history.is_empty());
-        assert!(monitor.0.lock().unwrap().schedule.is_none());
+        assert!(monitor.state.lock().unwrap().snapshot.history.is_empty());
+        assert!(monitor.state.lock().unwrap().schedule.is_none());
         runtime.shutdown();
+    }
+
+    #[test]
+    fn idle_scheduler_wakes_for_a_deadline_and_for_shutdown() {
+        let monitor = Monitor::default();
+        monitor.activate().unwrap();
+        let worker = monitor.clone();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let thread = std::thread::spawn(move || {
+            tx.send(worker.wait_for_check().is_some()).unwrap();
+            tx.send(worker.wait_for_check().is_some()).unwrap();
+        });
+        {
+            let mut state = monitor.state.lock().unwrap();
+            state.start(Settings::default(), 5, Instant::now()).unwrap();
+            state.finish(Ok(Report::default()));
+            state.schedule.as_mut().unwrap().1 = Instant::now() + Duration::from_millis(20);
+        }
+        monitor.wake.notify_one();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(true));
+        monitor.reset();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)), Ok(false));
+        thread.join().unwrap();
     }
 
     #[test]

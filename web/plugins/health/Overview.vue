@@ -1,7 +1,6 @@
-<script setup lang="ts">
-import {onActivated,onDeactivated,ref,watch} from 'vue'
+<script lang="ts">
+import {createWidgetSource} from '../../src/widgetSource'
 import {createApi} from '../../src/api'
-
 interface Overview {
   running:boolean
   minutes:number
@@ -9,35 +8,17 @@ interface Overview {
   latest:{time:number, reachable:number, total:number, tun:boolean|null}|null
 }
 
-const props=defineProps<{started:boolean, visible:boolean}>()
 const api=createApi('health')
-const mounted=ref(true), summary=ref<Overview>(), failed=ref(false)
-onActivated(()=>mounted.value=true)
-onDeactivated(()=>mounted.value=false)
-
-watch(()=>mounted.value && props.visible && props.started,(active,_,cleanup)=>{
-  if(!active)return
-  let stopped=false, timer:number
-  cleanup(()=>{stopped=true;clearTimeout(timer)})
-  async function update(){
-    try{
-      const next=await api<Overview>('overview')
-      if(stopped)return
-      summary.value=next
-      failed.value=false
-      if(next.running || next.minutes) timer=window.setTimeout(update,next.running?1500:5000)
-    }catch{
-      if(stopped)return
-      failed.value=true
-      timer=window.setTimeout(update,5000)
-    }
-  }
-  update()
-},{immediate:true})
+const useSummary=createWidgetSource(()=>api<Overview>('overview'),
+  next=>next.running ? 1500 : next.minutes ? 5000 : 0)
+</script>
+<script setup lang="ts">
+const props=defineProps<{started:boolean, visible:boolean}>()
+const {summary, failure}=useSummary(props)
 </script>
 <template>
   <p v-if="!started">打开本机体检后可查看检测结果</p>
-  <p v-else-if="failed" class="error">暂时无法读取体检状态</p>
+  <p v-else-if="failure" class="error">暂时无法读取体检状态</p>
   <p v-else-if="!summary">正在读取…</p>
   <p v-else-if="summary.running">正在检测本机网络…</p>
   <p v-else-if="summary.failed" class="error">最近一次体检失败，请打开本机体检查看详情</p>

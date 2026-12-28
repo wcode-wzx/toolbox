@@ -54,7 +54,7 @@ function selectHost(e:Event) {
             <span v-if="s.dirty" class="pg-tag">未保存</span>
           </div>
           <div class="tools" v-if="s.page==='hosts' || s.page==='connections'">
-            <button class="outline" title="刷新主机状态" @click="s.refresh"><RefreshCw/>刷新</button>
+            <button class="outline" title="刷新主机状态" :disabled="s.refreshing" @click="s.refresh"><RefreshCw/>刷新</button>
             <template v-if="s.page==='hosts'">
               <button class="outline" @click="importing=true"><Download/>导入 SSH Config</button>
               <button class="primary" id="new-host" @click="s.go('edit','')"><Plus/>新增主机</button>
@@ -68,8 +68,11 @@ function selectHost(e:Event) {
           </div>
           <button v-if="s.page==='edit'" class="primary" id="save-host" form="host-form" :disabled="!!s.busy">保存主机</button>
         </header>
-        <div v-if="s.syncError" class="pg-note error">{{s.syncError}}<button @click="s.refresh">重试</button></div>
-        <Hosts v-if="s.page==='hosts'||s.page==='connections'" :key="s.page"/>
+        <div v-if="s.syncError" class="pg-note error">{{s.syncError}}<button :disabled="s.refreshing" @click="s.refresh">重试</button></div>
+        <template v-if="s.page==='hosts'||s.page==='connections'">
+          <Hosts v-if="s.updated" :key="s.page"/>
+          <p v-else-if="!s.syncError" role="status">正在读取主机…</p>
+        </template>
         <HostForm v-if="s.page==='edit'" :key="s.id"/>
         <div v-if="remote && !s.current" class="empty"><Server/><h3>先添加一台 SSH 主机</h3><p>保存后即可在这里选择主机。</p><button class="outline" @click="s.go('hosts')">管理主机</button></div>
         <Remote v-if="s.current" v-show="remote" :key="hostKey(s.current.host)" :item="s.current"/>

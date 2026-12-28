@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onBeforeUnmount,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,ref,shallowRef,watch} from 'vue'
 import {Copy,Eye,EyeOff,Globe,Network,Server,Settings2,Stethoscope,X} from 'lucide-vue-next'
 import {createApi} from '../../src/api'
 import ToolPage from '../../src/ToolPage.vue'
@@ -15,7 +15,7 @@ const props=defineProps<{active:boolean}>()
 const api=createApi('health')
 const notice=ref('')
 let dismiss:number
-const snapshot=ref<Snapshot>({history:[],running:false,minutes:0})
+const snapshot=shallowRef<Snapshot>({history:[],running:false,minutes:0})
 const selected=ref(0), revealed=ref(false),pending=ref(false),dirty=ref(false),minutes=ref(0),error=ref('')
 const current=computed(()=>snapshot.value.history[selected.value])
 const sites=computed<Site[]>(()=>current.value?.sites.length?current.value.sites:['Cloudflare','Google','GitHub','百度'].map(name=>({name})))

@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowReactive, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { host, type Plugin, type PluginUI } from './api'
 
@@ -46,6 +46,11 @@ export function move(list: string[], id: string, by: number) {
   list.splice(index + by, 0, id)
 }
 
+function inOrder<T>(keys: string[], items: T[], key: (item:T) => string) {
+  const byKey = new Map(items.map(item => [key(item), item]))
+  return keys.filter(id => byKey.has(id)).map(id => byKey.get(id)!)
+}
+
 export const useToolbox = defineStore('toolbox', () => {
   const plugins = ref<Plugin[]>([])
   const layout = ref(readLayout())
@@ -53,12 +58,22 @@ export const useToolbox = defineStore('toolbox', () => {
   const loaded = ref<string[]>([])
   const busy = ref(false)
   const ready = ref(false)
-  const ordered = computed(() => layout.value.order.flatMap(id => plugins.value.filter(p => p.id === id)))
+  const opening = shallowReactive(new Map<string, Promise<boolean>>())
+  const ordered = computed(() => inOrder(layout.value.order, plugins.value, p => p.id))
   const enabled = computed(() => ordered.value.filter(p => p.available && p.enabled && ui(p)))
   const widgets = computed(() => enabled.value.flatMap(plugin => ui(plugin).widgets.map(widget => ({
     ...widget, plugin, key:plugin.id + '/' + widget.id,
   }))))
-  const selected = computed(() => layout.value.widgets.flatMap(key => widgets.value.filter(w => w.key === key)))
+  const selected = computed(() => inOrder(layout.value.widgets, widgets.value, w => w.key))
+  function moveWidget(index: number, by: number) {
+    // Disabled plugins keep their slots, but moving skips invisible widgets.
+    const from = selected.value[index], to = selected.value[index + by]
+    if (!from || !to) return
+    const keys = layout.value.widgets
+    const a = keys.indexOf(from.key), b = keys.indexOf(to.key)
+    keys[a] = to.key
+    keys[b] = from.key
+  }
   watch(layout, value => {
     try { localStorage.setItem(key, JSON.stringify(value)) }
     catch { error.value = '无法保存本机布局' }
@@ -68,37 +83,48 @@ export const useToolbox = defineStore('toolbox', () => {
     try {
       error.value = ''
       plugins.value = await host<Plugin[]>('list_plugins')
-      const ids = plugins.value.map(p => p.id)
-      layout.value.order = [...new Set([...layout.value.order.filter(id => ids.includes(id)), ...ids])]
+      const ids = new Set(plugins.value.map(p => p.id))
+      const order = layout.value.order
+      const next = [...order.filter(id => ids.delete(id)), ...ids]
+      if (order.length !== next.length || next.some((id,i) => order[i] !== id)) layout.value.order = next
       ready.value = true
     } catch (e) { error.value = String(e) }
   }
-  async function open(id: string) {
-    const plugin = enabled.value.find(p => p.id === id)
-    if (!plugin || busy.value) return false
+  async function start(plugin: Plugin) {
     try {
-      if (!plugin.started) await host('open_plugin', {id})
+      await host('open_plugin', {id:plugin.id})
+      if (error.value === plugin.error) error.value = ''
       plugin.started = true
       plugin.error = null
-      if (!loaded.value.includes(id)) loaded.value.push(id)
       return true
     } catch (e) {
       error.value = plugin.error = String(e)
       return false
-    }
+    } finally { opening.delete(plugin.id) }
+  }
+  function open(id: string) {
+    const plugin = enabled.value.find(p => p.id === id)
+    if (!plugin || busy.value) return false
+    if (plugin.started) return true
+    const pending = opening.get(id)
+    if (pending) return pending
+    const request = start(plugin)
+    opening.set(id, request)
+    return request
   }
   async function configure(p: Plugin, enabled: boolean, startup: boolean) {
-    if (busy.value) return
+    if (busy.value || opening.has(p.id)) return
     busy.value = true
     try {
       await host('configure_plugin', {id:p.id, enabled, startup})
       Object.assign(p, {enabled, startup})
       if (!enabled) {
+        if (error.value === p.error) error.value = ''
         p.started = false
         p.error = null
         loaded.value = loaded.value.filter(id => id !== p.id)
       }
     } finally { busy.value = false }
   }
-  return {layout, plugins, ordered, enabled, widgets, selected, error, busy, loaded, ready, load, open, configure}
+  return {layout, plugins, ordered, enabled, widgets, selected, moveWidget, error, busy, opening, loaded, ready, load, open, configure}
 })

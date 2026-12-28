@@ -15,10 +15,11 @@ const totals=computed(()=>s.hosts.reduce((t,h)=>{
   t.streams+=h.traffic?.streams?.length||0
   return t
 },{up:0,down:0,streams:0}))
+const search=computed(()=>query.value.trim().toLowerCase())
 const list=computed(()=>s.hosts.filter(item=>{
   const h=item.host
   return (!filter.value || (filter.value==='active'?running(item):filter.value==='closed'?!running(item):filter.value===item.status))
-    && [h.name,h.host,h.username,h.remote_port,h.local_proxy.host,h.local_proxy.port].join(' ').toLowerCase().includes(query.value.trim().toLowerCase())
+    && (!search.value || [h.name,h.host,h.username,h.remote_port,h.local_proxy.host,h.local_proxy.port].join(' ').toLowerCase().includes(search.value))
 }))
 function duration(item:Entry) {
   if(!item.connected_at || item.status!=='connected') return item.disconnected_at?'上次断开 '+new Date(item.disconnected_at*1000).toLocaleString():'尚无连接记录'

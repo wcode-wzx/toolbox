@@ -1,4 +1,4 @@
-import {computed, inject, onActivated, onDeactivated, onBeforeUnmount, provide, reactive, ref, watch, type InjectionKey} from 'vue'
+import {computed, inject, onActivated, onDeactivated, onBeforeUnmount, provide, reactive, ref, shallowRef, watch, type InjectionKey} from 'vue'
 import {createApi} from '../../src/api'
 
 export const api=createApi('proxygo')
@@ -41,7 +41,7 @@ export const session=()=>inject(key)!
 export function createSession(visible:()=>boolean) {
   const mounted=ref(true)
   const active=computed(()=>mounted.value && visible())
-  const page=ref<Page>('hosts'), hosts=ref<Entry[]>([]), id=ref('')
+  const page=ref<Page>('hosts'), hosts=shallowRef<Entry[]>([]), id=ref('')
   const current=computed(()=>hosts.value.find(item=>item.host.id===id.value))
   const connected=computed(()=>hosts.value.filter(h=>h.status==='connected').length)
   const suggested=ref(0), dirty=ref(false), busy=ref(''), syncError=ref(''), updated=ref(''), template=ref('')
@@ -54,6 +54,7 @@ export function createSession(visible:()=>boolean) {
     catch(e){check.error=String(e)}
   }
   const starting=new Set<string>()
+  const refreshing=ref(false)
   let dismiss:number, version=0
   function notify(text:string,error=false) {
     clearTimeout(dismiss)
@@ -81,14 +82,16 @@ export function createSession(visible:()=>boolean) {
   }
   async function refresh() {
     const request=++version
+    refreshing.value=true
     try {
       const items=await api<Entry[]>('list_hosts')
       if (request!==version) return
       hosts.value=items
       if(['mirrors','docker'].includes(page.value)&& !id.value && items.length)id.value=items[0].host.id
       syncError.value=''
+      const byId = checks.size || starting.size ? new Map(items.map(item=>[item.host.id,item])) : undefined
       for(const key of checks.keys()){
-        const item=items.find(item=>item.host.id===key)
+        const item=byId?.get(key)
         if((!item && page.value!=='edit') || (item && running(item)))checks.delete(key)
       }
       for(const item of items) {
@@ -96,12 +99,13 @@ export function createSession(visible:()=>boolean) {
       }
       updated.value=new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
       for (const key of starting) {
-        const item=items.find(h=>h.host.id===key)
+        const item=byId?.get(key)
         if (item?.status==='connecting') continue
         starting.delete(key)
         if (item) notify(item.host.name+' · '+states[item.status]+(item.error?' · '+item.error:''),item.status!=='connected')
       }
     } catch(e) { if(request===version) syncError.value=String(e) }
+    finally { if(request===version) refreshing.value=false }
   }
   async function go(next:Page,hostId=id.value) {
     if (busy.value || question.value || next===page.value && hostId===id.value) return
@@ -150,12 +154,14 @@ export function createSession(visible:()=>boolean) {
   onDeactivated(()=>mounted.value=false)
   watch(active,(enabled,_,cleanup)=>{
     if(!enabled) { question.value?.resolve(false); return }
-    refresh()
-    const timer=window.setInterval(refresh,1000)
+    // A slow read must finish before the next tick. Writes still force a fresh read.
+    const poll=()=>{ if(!refreshing.value) refresh() }
+    poll()
+    const timer=window.setInterval(poll,1000)
     cleanup(()=>clearInterval(timer))
   },{immediate:true})
   onBeforeUnmount(()=>{mounted.value=false;question.value?.resolve(false);clearTimeout(dismiss);version++})
-  const state=reactive({page,hosts,id,current,active,connected,updated,syncError,suggested,dirty,busy,template,notice,question,
+  const state=reactive({page,hosts,id,current,active,connected,updated,refreshing,syncError,suggested,dirty,busy,template,notice,question,
     ask,notify,copy,refresh,go,run,command,changeShell,checks,checkPort})
   provide(key,state)
   return state

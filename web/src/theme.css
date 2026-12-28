@@ -33,16 +33,15 @@ svg{width:17px;height:17px;stroke-width:1.8;flex:none}
   font-size:13px;font-weight:500;white-space:nowrap;box-shadow:0 3px 12px #0c132826}
 .rail-tip::before{content:"";position:absolute;left:-4px;top:50%;width:8px;height:8px;
   transform:translateY(-50%) rotate(45deg);background:inherit}
-.rail .logo{display:grid;place-items:center;background:linear-gradient(140deg,#6087ff,#314bdc);color:white;
-  margin-bottom:20px;width:36px;height:36px;box-shadow:0 3px 7px #304bd926}
-.logo svg{width:24px;height:24px}
+.rail .logo{width:46px;height:46px;margin:-5px 0 15px;border-radius:0;user-select:none}
+.rail a[aria-busy=true]{color:var(--accent);background:var(--soft);cursor:progress}
 .prefs{margin-top:auto}
 .stage,.workspaces,.home{height:100%;flex:1;min-width:0;overflow:hidden}
 .home{overflow:auto}
-.canvas{max-width:1220px;padding:40px clamp(32px,5vw,74px) 64px;margin:auto}
+.canvas{max-width:1220px;padding:32px clamp(32px,5vw,74px) 64px;margin:auto}
 header,footer,.tools,.line,.card-top,.actions,.metrics{display:flex;align-items:center;justify-content:space-between;gap:10px}
 header{margin-bottom:18px;min-height:35px}
-.page-title{margin-bottom:36px}
+.page-title{margin-bottom:22px}
 h1{font-size:27px;letter-spacing:-.7px;font-weight:670}
 h2{font-size:18px;display:flex;align-items:center;gap:9px;font-weight:630}
 h2 small{padding:1px 7px;border-radius:6px;background:var(--border);color:var(--muted);font:600 12px/18px system-ui}
@@ -65,31 +64,40 @@ p,.subtle,.widget header span,label{color:var(--muted);font-size:13px}
 .app-icon{display:grid;place-items:center;flex:none;width:46px;height:46px;border-radius:13px;color:white;
   background:linear-gradient(135deg,var(--a),var(--b));box-shadow:inset 0 1px 1px #ffffff45,0 3px 6px #172b4b14}
 .app-icon svg{width:25px;height:25px}
-.card-top{margin-bottom:17px;align-items:start}
+.card-top{gap:13px}
+.card-top h3{flex:1}
+.card-top .app-icon{width:40px;height:40px;border-radius:12px}
+.card-top .app-icon svg{width:22px;height:22px}
 .card-top button{z-index:1;color:var(--muted);margin:-4px}
 .card-top button[aria-pressed=true]{color:var(--accent)}
 .card-top button[aria-pressed=true] svg{fill:var(--soft)}
-.card p{margin:6px 0 21px;line-height:1.7;flex:1}
-.card footer{border-top:1px solid var(--border);padding-top:14px;justify-content:flex-start;font-size:12px;color:var(--muted);min-height:47px}
+.card p{margin:14px 0 16px;line-height:1.7;flex:1}
+.card footer{border-top:1px solid var(--border);padding-top:10px;justify-content:flex-start;font-size:12px;color:var(--muted);min-height:43px}
 .badge,.platform{display:inline-flex;align-items:center;gap:5px;font-size:12px}
 .badge:before{content:"";display:block;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.65}
 .live{color:var(--success)}.live:before{opacity:1}
 .platform,.launch{margin-left:auto}.platform svg{width:14px}
 .launch{color:var(--accent);font-size:13px;gap:4px;margin-right:-6px}
 .launch:after{content:"";position:absolute;inset:0;border-radius:16px}
-.launch:hover:after{box-shadow:0 0 0 1px var(--accent)}
-.widgets{margin-top:42px}
+.launch[aria-busy=true]{cursor:progress;opacity:1}
+.launch:not(:disabled):hover:after,.launch:focus-visible:after{box-shadow:0 0 0 1px var(--accent)}
+.widgets{margin-top:30px}
+.widgets button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.widgets .empty{flex-direction:row;gap:20px;padding:22px 28px;text-align:left}
+.widgets .empty p{margin:4px 0 0}
+.widgets .empty button{margin-left:auto}
 .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:36px 20px 32px;border-style:dashed;background:transparent;box-shadow:none}
 .empty p{margin:5px 0 17px}
-.tiles{height:55px;width:84px;position:relative;margin-bottom:12px}
+.tiles{height:55px;width:84px;position:relative}
 .tiles svg{position:absolute;top:4px;width:46px;height:42px;border:1px solid var(--border);box-shadow:0 3px 6px #1b22310b;
   color:var(--muted);background:var(--surface);padding:9px;border-radius:10px;transform:rotate(-14deg);left:5px}
 .tiles svg+svg{left:33px;top:8px;color:var(--accent);transform:rotate(12deg)}
 .widget-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .widget{min-height:150px}.wide{grid-column:1/-1}
 .widget header>button{margin-left:-8px}.widget header>button svg{color:var(--accent)}
-.metrics{justify-content:flex-start;gap:16%;color:var(--muted);font-size:12px}
-.metrics b{display:block;font-size:21px;font-weight:590;color:var(--ink);font-variant-numeric:tabular-nums}
+.widget .metrics{justify-content:space-between;gap:12px;color:var(--muted);font-size:12px}
+.widget .metrics>*{min-width:0;overflow-wrap:anywhere}
+.widget .metrics b{display:block;font-size:clamp(17px,1.65vw,21px);font-weight:590;color:var(--ink);font-variant-numeric:tabular-nums}
 dialog{border-radius:18px;background:var(--surface);border:1px solid var(--border);padding:23px 26px;width:510px;
   color:var(--ink);box-shadow:0 20px 80px #0c132833}
 dialog::backdrop{background:#12182950}
@@ -130,3 +138,17 @@ input{accent-color:var(--accent);margin:0}
 .plugin-nav>button.separated{margin-top:20px}
 .plugin-nav small{margin-left:auto}
 @media(max-width:1140px){.plugin-page{padding:24px 20px}.plugin-nav{width:175px;padding-inline:10px}}
+
+@media(max-height:720px){
+  .canvas{padding-block:20px 32px}
+  .home header{margin-bottom:12px}
+  .cards,.widget-grid{gap:12px}
+  .card,.widget{padding:14px 17px}
+  .card p{margin:9px 0 10px}
+  .card footer{padding-top:5px;min-height:38px}
+  .widgets{margin-top:18px}
+  .widgets .empty{padding:14px 20px}
+}
+@media(prefers-reduced-motion:reduce){
+  button,a,[role=switch]:after{transition:none}
+}
