@@ -1,0 +1,475 @@
+//! Only built-ins have a factory and IPC handler. Catalog entries alone grant no access.
+use plugin_api::{Platform, PluginManifest, PluginRuntime, PluginStatus};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
+use tauri::{ipc::Invoke, AppHandle, Manager, State, Wry};
+
+type Handler = Arc<dyn Fn(Invoke<Wry>) -> bool + Send + Sync>;
+type Factory = fn(&AppHandle) -> Box<dyn PluginRuntime>;
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+struct Options {
+    enabled: bool,
+    startup: bool,
+}
+
+#[derive(Clone, Serialize)]
+pub struct PluginInfo {
+    #[serde(flatten)]
+    manifest: PluginManifest,
+    available: bool,
+    #[serde(flatten)]
+    options: Options,
+    started: bool,
+    error: Option<String>,
+}
+
+struct Plugin {
+    info: PluginInfo,
+    implementation: Option<(Factory, Handler)>,
+    runtime: Option<Box<dyn PluginRuntime>>,
+    default_startup: fn() -> bool,
+}
+
+impl Plugin {
+    fn catalog(manifest: PluginManifest) -> Self {
+        Self {
+            info: PluginInfo {
+                manifest,
+                available: false,
+                options: Options {
+                    enabled: false,
+                    startup: false,
+                },
+                started: false,
+                error: None,
+            },
+            implementation: None,
+            runtime: None,
+            default_startup: || false,
+        }
+    }
+
+    fn builtin(
+        manifest: PluginManifest,
+        factory: Factory,
+        handler: Handler,
+        default_startup: fn() -> bool,
+    ) -> Self {
+        let available = manifest.supports_current_platform();
+        let mut plugin = Self::catalog(manifest);
+        plugin.info.available = available;
+        plugin.info.options = Options {
+            enabled: available,
+            startup: false,
+        };
+        plugin.default_startup = default_startup;
+        plugin.implementation = Some((factory, handler));
+        plugin
+    }
+
+    fn start(&mut self, app: &AppHandle) -> Result<(), String> {
+        if !self.info.available || !self.info.options.enabled {
+            return Err("插件不可用或已停用".into());
+        }
+        if self.info.started {
+            return Ok(());
+        }
+        let (factory, _) = self.implementation.as_ref().ok_or("插件尚未迁入")?;
+        let runtime = self.runtime.get_or_insert_with(|| factory(app));
+        let result = runtime.start();
+        self.info.error = result.as_ref().err().cloned();
+        self.info.started = result.is_ok();
+        result
+    }
+
+    fn stop(&mut self) {
+        if let Some(runtime) = &mut self.runtime {
+            runtime.shutdown();
+        }
+        self.info.started = false;
+        self.info.error = None;
+    }
+
+    fn tray_label(&self) -> String {
+        let state = if !self.info.options.enabled {
+            "已停用".to_string()
+        } else if self.info.error.is_some() {
+            "启动失败".into()
+        } else if let Some(runtime) = self.runtime.as_ref().filter(|_| self.info.started) {
+            match runtime.status() {
+                PluginStatus::Idle => "空闲".into(),
+                PluginStatus::Running(s) | PluginStatus::Busy(s) | PluginStatus::Error(s) => s,
+            }
+        } else {
+            "未启动".into()
+        };
+        format!("{}　{state}", self.info.manifest.name)
+    }
+}
+
+fn builtins() -> Vec<Plugin> {
+    vec![
+        Plugin::builtin(
+            plugin_proxygo::manifest(),
+            plugin_proxygo::install,
+            Arc::new(plugin_proxygo::invoke_handler()),
+            plugin_proxygo::default_startup,
+        ),
+        Plugin::catalog(PluginManifest {
+            id: "frameport",
+            name: "Frameport",
+            version: "0.2.0",
+            description: "索尼 α6700 无线照片同步、选片与导入",
+            entry: None,
+            platforms: vec![Platform::Macos],
+            capabilities: vec!["camera", "credentials", "background-sync"],
+            background: true,
+        }),
+        Plugin::catalog(PluginManifest {
+            id: "codex",
+            name: "Codex 账号管家",
+            version: "0.16.0",
+            description: "多账号切换、工作区快照与恢复",
+            entry: None,
+            platforms: vec![Platform::Macos, Platform::Linux],
+            capabilities: vec!["credentials", "workspace"],
+            background: false,
+        }),
+    ]
+}
+
+#[derive(Default)]
+pub struct Registry {
+    plugins: Vec<Plugin>,
+    path: PathBuf,
+    saved: BTreeMap<String, Options>,
+    load_error: Option<String>,
+    shutting_down: bool,
+}
+
+pub type Shared = Mutex<Registry>;
+
+impl Registry {
+    pub fn is_exiting(&self) -> bool {
+        self.shutting_down
+    }
+    pub fn load(path: PathBuf) -> Self {
+        let mut registry = Self {
+            plugins: builtins(),
+            path,
+            ..Default::default()
+        };
+        let saved = match fs::read(&registry.path) {
+            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BTreeMap::new()),
+            Err(e) => Err(e.to_string()),
+        };
+        match saved {
+            Ok(saved) => registry.saved = saved,
+            Err(e) => {
+                registry.load_error = Some(format!(
+                    "无法读取 {}，已暂停启动和写入，请检查后重启。{e}",
+                    registry.path.display()
+                ))
+            }
+        }
+        for plugin in &mut registry.plugins {
+            if plugin.info.available {
+                if registry.load_error.is_some() {
+                    plugin.info.options.enabled = false;
+                    plugin.info.error.clone_from(&registry.load_error);
+                } else if let Some(options) = registry.saved.get(plugin.info.manifest.id) {
+                    plugin.info.options = *options;
+                }
+            }
+        }
+        registry
+    }
+
+    pub fn startup(&mut self, app: &AppHandle) -> bool {
+        let mut ok = self.load_error.is_none();
+        for plugin in &mut self.plugins {
+            if !plugin.info.options.enabled {
+                continue;
+            }
+            if !self.saved.contains_key(plugin.info.manifest.id) {
+                plugin.info.options.startup = (plugin.default_startup)();
+            }
+            if plugin.info.options.startup {
+                ok &= plugin.start(app).is_ok();
+            }
+        }
+        ok
+    }
+
+    pub fn tray_labels(&self) -> Vec<String> {
+        self.plugins
+            .iter()
+            .filter(|p| p.info.available && p.info.manifest.background)
+            .map(Plugin::tray_label)
+            .collect()
+    }
+
+    pub fn can_exit(&mut self) -> Result<(), String> {
+        for p in &self.plugins {
+            if let Some(runtime) = &p.runtime {
+                runtime.can_shutdown()?;
+            }
+        }
+        self.shutting_down = true;
+        Ok(())
+    }
+
+    pub fn shutdown(&mut self) {
+        self.shutting_down = true;
+        for plugin in self.plugins.iter_mut().rev() {
+            plugin.stop();
+        }
+    }
+
+    fn plugin_mut(&mut self, id: &str) -> Result<&mut Plugin, String> {
+        if self.shutting_down {
+            return Err("Toolbox 正在退出".into());
+        }
+        self.plugins
+            .iter_mut()
+            .find(|p| p.info.manifest.id == id && p.info.available)
+            .ok_or_else(|| "插件尚未迁入或当前平台不支持".into())
+    }
+
+    fn configure(&mut self, id: &str, options: Options) -> Result<(), String> {
+        if let Some(e) = &self.load_error {
+            return Err(e.clone());
+        }
+        let plugin = self.plugin_mut(id)?;
+        if !options.enabled {
+            if let Some(runtime) = &plugin.runtime {
+                runtime.can_shutdown()?;
+            }
+        }
+        let mut saved = self.saved.clone();
+        saved.insert(id.to_string(), options);
+        let dir = self.path.parent().ok_or("插件设置路径无效")?;
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        let tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+        serde_json::to_writer_pretty(tmp.as_file(), &saved).map_err(|e| e.to_string())?;
+        tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+        tmp.persist(&self.path)
+            .map_err(|e| format!("保存插件设置失败，{e}"))?;
+        self.saved = saved;
+        let plugin = self.plugin_mut(id)?;
+        if !options.enabled {
+            plugin.stop();
+        }
+        plugin.info.options = options;
+        Ok(())
+    }
+
+    fn handler(&mut self, command: &str) -> Result<Handler, String> {
+        let (id, _) = command.split_once('_').ok_or("缺少插件命名空间")?;
+        let plugin = self.plugin_mut(id)?;
+        if !plugin.info.options.enabled || !plugin.info.started {
+            return Err("插件未启动或已停用".into());
+        }
+        Ok(plugin
+            .implementation
+            .as_ref()
+            .ok_or("未注册插件")?
+            .1
+            .clone())
+    }
+}
+
+#[tauri::command]
+pub fn host_list_plugins(registry: State<'_, Shared>) -> Result<Vec<PluginInfo>, String> {
+    let registry = registry.lock().map_err(|_| "插件状态不可用")?;
+    Ok(registry.plugins.iter().map(|p| p.info.clone()).collect())
+}
+
+#[tauri::command]
+pub fn host_open_plugin(
+    app: AppHandle,
+    registry: State<'_, Shared>,
+    id: String,
+) -> Result<(), String> {
+    registry
+        .lock()
+        .map_err(|_| "插件状态不可用")?
+        .plugin_mut(&id)?
+        .start(&app)
+}
+
+#[tauri::command]
+pub fn host_configure_plugin(
+    registry: State<'_, Shared>,
+    id: String,
+    enabled: bool,
+    startup: bool,
+) -> Result<(), String> {
+    registry
+        .lock()
+        .map_err(|_| "插件状态不可用")?
+        .configure(&id, Options { enabled, startup })
+}
+
+pub fn dispatch(invoke: Invoke<Wry>) -> bool {
+    let view = invoke.message.webview();
+    let handler = view
+        .state::<Shared>()
+        .lock()
+        .map_err(|_| "插件状态不可用".to_string())
+        .and_then(|mut r| r.handler(invoke.message.command()));
+    match handler {
+        Ok(handler) => handler(invoke),
+        Err(message) => {
+            invoke.resolver.reject(message);
+            true
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unique_namespaces_and_gated_routing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::load(dir.path().join("plugins.json"));
+        let mut ids = std::collections::HashSet::new();
+        for p in &registry.plugins {
+            let id = p.info.manifest.id;
+            assert!(ids.insert(id) && !id.contains('_') && id != "host");
+        }
+        for cmd in [
+            "list_hosts",
+            "unknown_test",
+            "frameport_open",
+            "codex_scan",
+            "proxygo_list_hosts",
+        ] {
+            assert!(registry.handler(cmd).is_err());
+        }
+        let info = &mut registry.plugins[0].info;
+        info.available = true;
+        info.started = true;
+        info.options.enabled = true;
+        assert!(registry.handler("proxygo_list_hosts").is_ok());
+        registry
+            .configure(
+                "proxygo",
+                Options {
+                    enabled: false,
+                    startup: true,
+                },
+            )
+            .unwrap();
+        assert!(registry.handler("proxygo_list_hosts").is_err());
+        let reloaded = Registry::load(registry.path);
+        assert!(!reloaded.plugins[0].info.options.enabled);
+    }
+
+    #[test]
+    fn busy_plugin_vetoes_exit_and_disable_without_losing_its_configuration() {
+        struct Busy;
+        impl PluginRuntime for Busy {
+            fn start(&mut self) -> Result<(), String> {
+                Ok(())
+            }
+            fn status(&self) -> PluginStatus {
+                PluginStatus::Busy("传输中".into())
+            }
+            fn can_shutdown(&self) -> Result<(), String> {
+                Err("传输中".into())
+            }
+            fn shutdown(&mut self) {
+                panic!("busy plugin was stopped");
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::load(dir.path().join("plugins.json"));
+        let plugin = &mut registry.plugins[0];
+        plugin.info.available = true;
+        plugin.info.options.enabled = true;
+        plugin.info.started = true;
+        plugin.runtime = Some(Box::new(Busy));
+        assert!(registry.tray_labels()[0].contains("传输中"));
+        assert!(registry.can_exit().is_err());
+        assert!(!registry.is_exiting());
+        assert!(registry
+            .configure(
+                "proxygo",
+                Options {
+                    enabled: false,
+                    startup: false
+                }
+            )
+            .is_err());
+        assert!(registry.handler("proxygo_list_hosts").is_ok());
+        assert!(!registry.path.exists());
+    }
+
+    #[test]
+    fn failed_preferences_write_keeps_plugin_available() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut registry = Registry::load(dir.path().join("plugins.json"));
+        registry.plugins[0].info.available = true;
+        registry.plugins[0].info.options.enabled = true;
+        fs::create_dir(&registry.path).unwrap();
+        assert!(registry
+            .configure(
+                "proxygo",
+                Options {
+                    enabled: false,
+                    startup: false
+                }
+            )
+            .is_err());
+        assert!(registry.plugins[0].info.options.enabled);
+        assert!(registry.saved.is_empty());
+    }
+
+    #[test]
+    fn damaged_settings_never_start_services_or_get_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugins.json");
+        fs::write(&path, "{").unwrap();
+        let mut registry = Registry::load(path.clone());
+        assert!(registry.plugins.iter().all(|p| !p.info.options.enabled));
+        assert!(registry
+            .configure(
+                "proxygo",
+                Options {
+                    enabled: true,
+                    startup: true
+                }
+            )
+            .is_err());
+        assert_eq!(fs::read_to_string(path).unwrap(), "{");
+    }
+
+    #[test]
+    fn catalog_and_unsupported_platforms_ignore_saved_enabled_flag() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plugins.json");
+        fs::write(&path, r#"{"frameport":{"enabled":true,"startup":true}}"#).unwrap();
+        let mut registry = Registry::load(path);
+        assert!(registry.plugin_mut("frameport").is_err());
+        assert!(!registry.plugins[1].info.options.enabled);
+        let mut manifest = plugin_proxygo::manifest();
+        manifest.platforms.clear();
+        let p = Plugin::builtin(
+            manifest,
+            plugin_proxygo::install,
+            Arc::new(|_| false),
+            || true,
+        );
+        assert!(!p.info.available && !p.info.options.enabled);
+    }
+}

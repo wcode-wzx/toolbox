@@ -1,0 +1,237 @@
+
+    <div class="app" id="app">
+      <aside class="sidebar">
+        <div class="brand"><div class="brand-mark"><span></span><span></span><span></span></div><div><strong>ProxyGo</strong><small>SSH 代理桥</small></div></div>
+        <div class="sidebar-label">工作区</div>
+        <div class="workspace-pill"><span class="pulse-dot"></span><span>本地代理工作区</span><button id="refresh" class="icon-button" title="刷新状态" aria-label="刷新状态">↻</button></div>
+        <button type="button" id="open-local-health" aria-controls="local-health">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h5l3.5-9 4 18 3-9H22"/></svg>
+          本机体检 <span id="lh-badge">›</span>
+        </button>
+        <button type="button" id="open-cache-cleanup" aria-controls="cache-cleanup">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M6 7l1 13h10l1-13M9 7V4h6v3M9 11v5M15 11v5"/></svg>
+          缓存清理 <span id="cache-badge">›</span>
+        </button>
+        <div class="sidebar-heading"><span>SSH 主机</span><span id="host-count" class="count">0</span></div>
+        <div id="hosts" class="host-list"></div>
+        <div id="empty" class="sidebar-empty"><div class="empty-icon">⌁</div><p>还没有主机</p><small>添加一台服务器开始使用</small></div>
+        <button id="new-host" class="add-host"><span>＋</span>添加 SSH 主机</button>
+        <button id="import-hosts" class="import-host"><span>⇩</span>从 SSH Config 导入</button>
+        <div class="sidebar-footer">
+          <span><span class="version-dot"></span> ProxyGo</span><span>作者：wcode-wzx</span><a href="https://github.com/wcode-wzx/ProxyGo" target="_blank" rel="noreferrer">GitHub · wcode-wzx/ProxyGo</a></div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumbs"><span id="breadcrumb-area">主机管理</span><span class="slash">/</span><strong id="breadcrumb">工作台</strong></div>
+            <nav id="dashboard" class="dashboard-tabs" aria-label="主机导航">
+              <button class="dashboard-tab" data-tab="overview" aria-controls="welcome" aria-current="page">概览</button>
+              <button class="dashboard-tab" data-tab="connections" aria-controls="connections-panel">连接</button>
+              <button class="dashboard-tab" data-tab="operations" aria-controls="selected-actions" disabled>操作</button>
+              <button class="dashboard-tab" data-tab="basic" aria-controls="tab-basic">配置</button>
+              <button class="dashboard-tab" data-tab="mirrors" aria-controls="tab-mirrors" disabled>镜像源</button>
+              <button class="dashboard-tab" data-tab="docker" aria-controls="tab-docker">Docker</button>
+          </nav>
+          <div class="topbar-actions"><span id="last-refresh" class="last-refresh">状态同步中</span><button id="home-button" class="ghost-button">工作台</button><button id="top-new" class="ghost-button">＋ 新主机</button></div>
+        </header>
+        <div id="message" class="toast" role="status" hidden><span class="toast-icon">✓</span><span id="message-text"></span><button id="close-message" class="toast-close" aria-label="关闭提示">×</button></div>
+
+        <div id="workspace">
+        <section class="content-wrap">
+          <div id="welcome" class="welcome-card">
+            <div class="welcome-copy">
+              <h1>SSH 代理</h1>
+              <p>建立反向隧道，让远程服务器使用本机代理。</p>
+              <button id="welcome-add" class="primary-button">＋ 添加 SSH 主机</button>
+            </div>
+          </div>
+          <section id="editor" class="editor-shell" hidden>
+            <div class="editor-heading"><div><div class="eyebrow">CONNECTION PROFILE</div><h1 id="editor-title">新增主机</h1><p id="editor-subtitle">配置 SSH 连接和本地代理来源</p></div><div class="heading-actions"><button id="delete" type="button" class="delete-button" hidden>删除主机</button><div id="connection-badge" class="status-badge stopped"><span class="status-dot"></span><span id="connection-status">未连接</span></div></div></div>
+
+            <form id="host-form" class="profile-form">
+              <input id="id" type="hidden" />
+              <div id="tab-basic" class="tab-panel" data-panel="basic">
+                <div class="form-card"><div class="card-heading"><div class="card-icon blue">⌁</div><div><h2>SSH 连接</h2><p>服务器登录信息</p></div></div><div class="form-grid connection-grid"><label>显示名称<input id="name" required placeholder="例如：开发服务器" /></label><label>服务器地址<input id="host" required placeholder="server.example.com 或 192.168.1.10" /></label><label>用户名<input id="username" required placeholder="root" autocomplete="username" /></label><label>SSH 端口<input id="port" type="number" min="1" max="65535" value="22" required /></label><label class="wide">私钥路径 <span class="optional">可选，留空使用 SSH Agent</span><input id="identity-file" placeholder="~/.ssh/id_ed25519" /></label></div></div>
+                 <div class="form-card"><div class="card-heading"><div class="card-icon purple">◈</div><div><h2>本地代理</h2><p>选择要转发到远程的代理出口</p></div></div><div class="form-grid proxy-grid"><label>协议类型<select id="proxy-kind"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select></label><label>代理地址<input id="proxy-host" value="127.0.0.1" required placeholder="127.0.0.1" /></label><label>代理端口<input id="proxy-port" type="number" min="1" max="65535" value="7890" required /></label><label>远程监听端口<input id="remote-port" type="number" min="1" max="65535" value="18080" required /></label></div><div class="route-preview"><span class="preview-label">转发路径</span><code id="route-preview">127.0.0.1:7890 <b>→ SSH →</b> 127.0.0.1:18080</code>
+                    <button id="check-port" type="button" class="port-link">检测远程端口</button>
+                  </div>
+                  <div class="port-report" id="port-report" role="status" hidden>
+                    <span></span><button class="port-link" type="button" hidden></button>
+                  </div>
+                </div>
+                 <div class="form-card proxy-target-card"><div class="card-heading"><div class="card-icon green">◉</div><div><h2>代理测试目标</h2><p>操作页可单独测试。常规 HTTPS 地址与网络体检共享结果。</p></div></div><div id="proxy-test-editors"></div><button id="add-proxy-test" type="button" class="text-button small">＋ 添加测试目标</button></div>
+                <div class="form-card compact-card"><div class="card-heading"><div class="card-icon green">↻</div><div><h2>连接策略</h2><p>设置应用启动和网络中断时的行为</p></div></div>
+                  <label class="switch-row"><span><b>启动时自动连接</b><small>每次启动 ProxyGo 时开启这台主机的隧道，不修改远程 Shell</small></span><input id="auto-connect" class="switch" type="checkbox" /><i></i></label>
+                  <label class="switch-row"><span><b>自动重连</b><small>断线后按 1 / 2 / 4 / 8 秒逐步重试，最长间隔 60 秒</small></span><input id="auto-reconnect" class="switch" type="checkbox" checked /><i></i></label></div>
+                <div id="new-template-card" class="form-card" hidden>
+                  <label>初始化环境 <span class="optional">可选</span><select id="new-template"></select></label>
+                  <p class="field-help">选择模板后，保存主机时会通过 SSH 预检软件源。确认变更前不会写入远程配置。</p>
+                </div>
+                <details class="form-card advanced-options">
+                  <summary>SSH 高级选项 <span>SSH config / ProxyJump</span></summary>
+                  <div class="form-grid advanced-grid">
+                    <label>SSH config 路径 <span class="optional">可选</span><input id="ssh-config" placeholder="~/.ssh/config" /></label>
+                    <label>ProxyJump 跳板机 <span class="optional">可选，支持 user@host:port</span><input id="proxy-jump" placeholder="bastion.example.com" /></label>
+                  </div>
+                  <p class="field-help">留空时使用系统默认 SSH 配置。ProxyJump 会传给 OpenSSH 的 <code>-J</code> 参数。</p>
+                </details>
+              </div>
+
+              <div id="tab-docker" class="tab-panel" data-panel="docker" hidden><div class="form-card"><div class="card-heading"><div class="card-icon orange">▣</div><div><h2>Docker 镜像加速</h2><p>为 Docker daemon 配置国内或企业 registry mirror</p></div></div><label>镜像地址 <span class="optional">每行一个，仅支持 http(s)</span><textarea id="docker-mirrors" rows="5" placeholder="https://你的镜像服务地址"></textarea></label><p class="field-help">ProxyGo 不内置可能失效的公共镜像；可填写你信任的云厂商、企业 Harbor 或自建镜像地址。</p></div><div class="docker-card"><div class="docker-heading"><div><h3>Docker 配置预览</h3><p>运行时代理、build 代理和 daemon 镜像加速分开生成</p></div><button id="generate-docker" type="button" class="secondary-button small">生成全部配置</button></div><div class="docker-config-grid"><div><div class="config-label">Compose · runtime + build</div><textarea id="docker-config" readonly placeholder="生成后显示 Compose 配置"></textarea><button id="copy-docker" type="button" class="text-copy">复制 Compose</button></div><div><div class="config-label">Docker daemon · registry mirrors</div><textarea id="docker-daemon-config" readonly placeholder="生成后显示 daemon.json 片段"></textarea><button id="copy-daemon" type="button" class="text-copy">复制 daemon.json</button></div></div><div class="docker-build-preview"><div class="config-label">BuildKit / build 代理</div><code id="docker-build-config">构建参数包含 HTTP_PROXY、HTTPS_PROXY、ALL_PROXY 和 NO_PROXY。</code><button id="copy-build" type="button" class="text-copy">复制提示</button></div></div></div>
+
+              <div class="form-footer"><span class="required-hint"><i></i> 修改配置后需要保存</span><div class="button-row"><button id="test-ssh" type="button" class="secondary-button">测试 SSH</button><button id="save-host" type="submit" class="primary-button">保存主机 <span>→</span></button></div></div>
+            </form>
+
+            <section id="tab-mirrors" class="tab-panel" data-panel="mirrors" hidden>
+              <div class="mirror-heading">
+                <div><h2>镜像源管理</h2><p id="mirror-system">通过 SSH 检测远程 Linux 环境</p></div>
+                <div class="mirror-actions">
+                  <button id="mirror-reset" data-act="reset" class="mirror-link warning-action">一键恢复默认</button>
+                  <button id="mirror-scan" class="secondary-button small">扫描配置</button>
+                </div>
+              </div>
+              <div id="mirror-views" role="group" aria-label="镜像源工作区">
+                <button data-view="sources" aria-pressed="true">源配置</button>
+                <button data-view="health" aria-pressed="false">网络体检</button>
+                <button data-view="templates" aria-pressed="false">环境模板</button>
+              </div>
+              <div id="mirror-status" role="status" hidden></div>
+              <div id="mirror-reconnect" class="mirror-warning mirror-recovery" hidden>
+                <strong id="mirror-reconnect-note"></strong>
+                <p>重新连接只读取配置和恢复记录，不会重复写入。</p>
+                <button type="button" class="secondary-button small" id="mirror-reconnect-button">检查 SSH 并重新扫描</button>
+              </div>
+              <div id="mirror-body"></div>
+            </section>
+
+            <section id="selected-actions" class="operations tab-panel" data-panel="operations" hidden><div class="operations-heading"><div><div class="eyebrow">OPERATIONS</div><h2>隧道与 Shell</h2></div><span id="shell-status" class="operation-state"></span></div><p id="dirty" class="dirty-notice" hidden>当前表单有未保存修改。请保存后再执行操作。</p><div class="operation-grid"><div class="operation-card tunnel-card"><div class="operation-card-top"><div class="operation-symbol blue-bg">⇄</div><div><h3>SSH 反向隧道</h3><p>把远程端口连接到本地代理</p></div></div><div class="operation-buttons"><button id="start" class="primary-button small">开启隧道</button><button id="stop" class="secondary-button small">停止</button></div><div class="port-report" id="tunnel-port-report" role="status" hidden>
+                <span></span><button class="port-link" type="button" hidden></button>
+              </div><div class="operation-note">隧道仅绑定远程 <code>127.0.0.1</code>，不会暴露到公网</div></div><div class="operation-card shell-card">
+              <div class="operation-card-top"><div class="operation-symbol green-bg">$</div><div>
+                <h3>Shell 环境</h3><p id="shell-description">安装 Bash 命令，按需开启当前终端代理</p>
+              </div></div>
+              <div class="operation-buttons">
+                <button id="apply-shell" class="secondary-button small" aria-describedby="shell-usage">应用到 Shell</button>
+                <button id="remove-shell" class="text-button small">移除并恢复</button>
+              </div>
+              <div id="shell-usage" class="operation-note shell-usage">
+                <div><strong>新终端</strong>自动加载 <code>.bashrc</code> 后，直接执行 <code>pg</code></div>
+                <div><strong>已有终端</strong>先执行一次 <code>source ~/.bashrc</code></div>
+                <div>开启 <code>proxygo</code> / <code>pg</code>　关闭 <code>unproxygo</code> / <code>upg</code></div>
+                <button type="button" id="copy-activate" class="text-copy" title="source ~/.bashrc &amp;&amp; pg" hidden>复制激活命令</button>
+              </div>
+            </div></div><div class="proxy-results-card"><div class="operations-heading"><div><div class="eyebrow">PROXY CHECK</div><h2>代理延迟</h2></div>
+              <div class="mirror-actions">
+                <button id="open-health" type="button" class="mirror-link">网络体检 →</button>
+                <button id="test-all-proxy" type="button" class="secondary-button small">测试全部</button>
+              </div></div>
+              <p class="field-help" id="proxy-test-hint"></p>
+              <div id="proxy-test-results" class="proxy-test-results"></div></div></section>
+           </section>
+           <section id="cache-cleanup" data-panel="cache" aria-labelledby="cache-title" hidden>
+             <header class="cache-header">
+               <div><div class="eyebrow">LOCAL MAINTENANCE</div><h1 id="cache-title">缓存清理</h1><p>扫描本机可安全重建的开发工具缓存，预览后按需清理。</p></div>
+               <div class="cache-actions"><button type="button" class="secondary-button small" id="cache-refresh">重新扫描</button><button type="button" class="primary-button small" id="cache-clean-selected" disabled>清理选中</button></div>
+             </header>
+             <div class="cache-summary" role="status"><span id="cache-status">尚未扫描</span><strong id="cache-total">0 B 可回收</strong></div>
+             <div id="cache-progress" class="cache-progress" role="status" hidden><div><span id="cache-progress-label">准备清理…</span><strong id="cache-progress-value">0%</strong></div><i><b id="cache-progress-bar"></b></i></div>
+             <div id="cache-error" class="cache-notice error" role="alert" hidden></div>
+             <div id="cache-list" class="cache-list"></div>
+             <p class="cache-footnote">只处理 Docker / Kiri 构建缓存、Python 包缓存和其他明确的下载缓存。不会删除镜像、容器、卷、虚拟机磁盘、项目文件或 Python 环境。</p>
+           </section>
+           <section id="local-health" data-panel="local" aria-labelledby="lh-title" hidden>
+             <header class="lh-header">
+               <div><div class="eyebrow">LOCAL NETWORK</div><h1 id="lh-title">本机体检</h1></div>
+               <div class="lh-actions">
+                 <button type="button" class="secondary-button small" id="lh-settings">检测设置</button>
+                 <select id="lh-interval" aria-label="检测频率">
+                   <option value="0">仅本次</option><option value="5">每 5 分钟</option>
+                   <option value="15">每 15 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option>
+                 </select>
+                 <button type="button" id="lh-stop" class="text-button small" hidden>停止定时</button>
+                 <button type="button" id="lh-run" class="primary-button small">开始体检</button>
+               </div>
+             </header>
+             <div class="lh-status">
+               <span id="lh-status" role="status">等待检测</span>
+               <div class="lh-actions">
+                 <button type="button" id="lh-reveal" class="lh-link" aria-pressed="false">显示 IP</button>
+                 <button type="button" id="lh-copy" class="lh-link" disabled>复制脱敏报告</button>
+               </div>
+             </div>
+             <div id="lh-error" class="lh-notice" role="alert" hidden></div>
+             <div id="lh-results"></div>
+             <section class="lh-box lh-history">
+               <div class="lh-bar"><h2>体检记录 <small id="lh-limit">仅保留本次运行的最近 48 轮</small></h2>
+                 <button type="button" id="lh-clear" class="lh-link" disabled>清空记录</button>
+               </div>
+               <div id="lh-list"></div>
+             </section>
+             <p class="lh-footnote">仅读取本机内核。检测会访问下列站点，并通过 Mihomo 查询 Akamai 的 DNS 测试域名。解析器可能轮换，单次结果无法排除其他应用的 DNS 泄漏。</p>
+           </section>
+           <section id="connections-panel" class="connections-panel" data-panel="connections" hidden>
+             <div class="connections-heading"><div><div class="eyebrow">SSH TUNNELS</div><h1>连接</h1><p>查看 SSH 隧道和远程代理监听状态</p></div><button id="stop-all-connections" type="button" class="secondary-button small">停止全部</button></div>
+              <div class="connection-toolbar"><div class="connection-segment" role="tablist" aria-label="连接状态"><button type="button" class="connection-filter-tab active" data-connection-state="active">活跃 <b id="active-connection-count">0</b></button><button type="button" class="connection-filter-tab" data-connection-state="closed">已关闭 <b id="closed-connection-count">0</b></button></div><select id="connection-kind-filter" aria-label="连接类型"><option value="all">All</option><option value="connected">隧道运行中</option><option value="connecting">连接中</option><option value="reconnecting">重连中</option><option value="stopped">已停止</option><option value="neverconnected">未连接</option></select><label class="connection-search"><span>⌕</span><input id="connection-search" type="search" placeholder="过滤主机、地址或代理" /></label><button id="refresh-connections" type="button" class="icon-button" title="刷新连接">↻</button></div>
+             <div class="connection-table"><div class="connection-table-head"><span>主机</span><span>SSH 地址</span><span>远程监听</span><span>本地代理</span><span>状态</span><span></span></div><div id="connection-list"></div></div>
+             <p id="connection-empty" class="connection-empty" hidden>没有符合筛选条件的连接。</p>
+              <p class="connection-note">连接页展示 SSH 隧道、累计上下行流量和活跃 TCP。点击 TCP 标记可单独断开对应连接；域名和规则需要代理内核提供额外接口。</p>
+           </section>
+         </section>
+        </div>
+      </main>
+    </div>
+    <dialog class="modal-card" id="lh-dialog" aria-labelledby="lh-dialog-title">
+      <form id="lh-form" autocomplete="off">
+        <div class="modal-heading">
+          <div><div class="eyebrow">MIHOMO</div><h2 id="lh-dialog-title">本机检测设置</h2></div>
+          <button type="button" id="lh-close" aria-label="关闭体检设置" class="toast-close">×</button>
+        </div>
+        <p>macOS 可自动识别 Clash Verge 的本机套接字。其他客户端可填写 127.0.0.1 上的控制器端口和密钥。</p>
+        <div class="lh-fields">
+          <label>控制器端口<input id="lh-controller" type="number" min="1" max="65535" placeholder="自动识别" /></label>
+          <label>控制器密钥<input id="lh-token" type="password" autocomplete="off" maxlength="1024" placeholder="按需填写，仅本次运行" /></label>
+        </div>
+        <label>HTTP / Mixed 代理端口<input id="lh-port" type="number" min="1" max="65535" placeholder="读取内核配置" /></label>
+        <p>只有代理端口时，仍可测试网站与公网出口。节点、规则和 DNS 详情需要对应内核的控制器。</p>
+        <label class="lh-check"><input type="checkbox" id="lh-system" />对照系统公网出口和 macOS DNS</label>
+        <p>不指定代理访问 Cloudflare，macOS 还会用 dig 查询 Akamai。请求仍可能经过 TUN。未接管时，测试服务可能看到真实公网 IP，系统 DNS 也会收到测试域名。</p>
+        <p id="lh-settings-error" role="alert" hidden></p>
+        <div class="button-row">
+          <button type="button" id="lh-reset" class="secondary-button small">恢复自动识别</button>
+          <button type="submit" class="primary-button small">本次运行使用</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog" class="modal-card" aria-labelledby="confirm-title" aria-describedby="confirm-detail">
+      <form method="dialog">
+        <h2 id="confirm-title"></h2>
+        <p id="confirm-detail"></p>
+        <div class="button-row">
+          <button class="secondary-button small" value="cancel" autofocus>取消</button>
+          <button id="confirm-action" class="delete-button" value="accept"></button>
+        </div>
+      </form>
+    </dialog>
+    <section id="import-modal" class="modal" hidden>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="import-title">
+        <div class="modal-heading"><div><div class="eyebrow">IMPORT WORKFLOW</div><h2 id="import-title">从 SSH Config 导入</h2><p>读取本机 SSH 配置和代理设置，不会复制私钥内容。</p></div><button id="close-import" class="toast-close" type="button" aria-label="关闭导入窗口">×</button></div>
+        <div class="import-step"><label>SSH Config 路径<input id="import-path" placeholder="~/.ssh/config" /></label><button id="choose-import" type="button" class="secondary-button small">选择文件</button><button id="scan-import" type="button" class="secondary-button small">扫描主机</button></div>
+        <div id="import-error" class="import-error" hidden></div>
+        <div id="import-host-list" class="import-host-list"><p class="field-help">填写路径后点击“扫描主机”。</p></div>
+        <div class="import-proxy"><div class="card-heading"><div class="card-icon purple">◈</div><div><h3>本机代理</h3><p>可使用检测到的代理，或手动填写</p></div></div><div id="detected-proxies" class="detected-proxies"></div><div class="form-grid import-proxy-grid"><label>协议类型<select id="import-proxy-kind"><option value="http">HTTP</option><option value="https">HTTPS</option><option value="socks5">SOCKS5</option></select></label><label>代理地址<input id="import-proxy-host" value="127.0.0.1" /></label><label>代理端口<input id="import-proxy-port" type="number" min="1" max="65535" value="7890" /></label><label>远程起始端口<input id="import-remote-port" type="number" min="1" max="65535" value="18080" /></label></div></div>
+        <div class="modal-footer"><span id="import-count" class="field-help">尚未扫描主机</span><div class="button-row"><button id="cancel-import" type="button" class="secondary-button">取消</button><button id="confirm-import" type="button" class="primary-button" disabled>导入选中主机 <span>→</span></button></div></div>
+      </div>
+    </section>
+    <dialog id="mirror-dialog" class="modal-card" aria-labelledby="mirror-dialog-title">
+      <form method="dialog">
+        <h2 id="mirror-dialog-title"></h2>
+        <p id="mirror-dialog-note"></p>
+        <div id="mirror-dialog-fields"></div>
+        <div class="mirror-row">
+          <button class="secondary-button small" value="cancel" formnovalidate>取消</button>
+          <button id="mirror-manual" type="button" class="secondary-button small" hidden>复制管理员命令</button>
+          <button id="mirror-confirm" class="primary-button small" value="confirm">确认应用</button>
+        </div>
+      </form>
+    </dialog>
+    

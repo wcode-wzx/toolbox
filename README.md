@@ -1,0 +1,66 @@
+# Toolbox
+
+Toolbox 是基于 Tauri 2、Rust Workspace 和 Vue 3 的桌面工具箱。首页只显示插件管理和用户选择的小组件。业务菜单、历史记录、诊断和配置留在各插件的工作区。
+
+## 本地运行
+
+macOS 需要 Rust、Cargo、Command Line Tools、Node.js 22.12+ 和 npm。本机用 `env.sh` 选择 26.5 SDK。
+
+```sh
+. ./env.sh
+npm ci --prefix web
+cargo run --locked -p toolbox-desktop
+```
+
+初次安装和前端依赖变化时运行 `npm ci`。Cargo 构建宿主时自动执行前端类型检查和 Vite 构建，Tauri 只打包 `web/dist`。浏览器单独运行前端时没有 Tauri 命令接口，界面测试通过 Playwright 注入测试数据。
+
+## 使用
+
+- 在「管理插件」中调整顺序、固定到侧栏、启用或停用插件，并选择是否随 Toolbox 启动。取消固定后仍能通过首页卡片打开插件。
+- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接和实时流量。「编辑布局」可调整顺序、宽度和移除小组件。两个小组件共用一次状态读取，未启动插件时不会发起连接。
+- 左下角设置控制浅色、深色、跟随系统和 Toolbox 登录启动。登录启动、插件随宿主启动、每台 SSH 主机的自动连接分别管理。
+- 首次使用时，没有显式启动偏好的 ProxyGo 会根据原有自动连接配置判断是否随宿主启动。未启动的插件在首次打开时启动。手动停用会结束隧道、停止监控、卸载页面，并保留已保存的配置。
+- 切换菜单保留已打开页面和草稿。隐藏工作区暂停页面轮询，Rust 后台任务继续执行。托盘可用时关闭窗口隐藏应用，通过托盘退出。正在写入远程配置、清理缓存或执行本机体检时，请等该操作完成再停用或退出。
+
+## 结构
+
+| 位置 | 职责 |
+| --- | --- |
+| `apps/desktop/src/main.rs`、`desktop.rs` | 单实例、托盘、窗口、登录启动、退出协调 |
+| `apps/desktop/src/registry.rs`、`lib.rs` | 内置插件注册、平台筛选、状态持久化、命令分发 |
+| `crates/plugin-api` | PluginManifest、PluginRuntime、PluginStatus |
+| `plugins/proxygo` | SSH、镜像源、体检、缓存清理、后台监控和小组件摘要 |
+| `web/src` | Vue、TypeScript、Pinia、Vue Router、主题和宿主界面 |
+| `web/plugins/proxygo` | 插件入口、工作区、业务页面及小组件 |
+
+ProxyGo 的 Vue 工作区通过 Shadow DOM 保留现有业务表单和 JavaScript 控制器。宿主与插件共享同一个 WebView。Shadow DOM 用于隔离选择器与样式，命令前缀用于路由，清单的 capabilities 只描述能力。当前仅支持可信内置插件。
+
+## 新增内置插件
+
+1. 在 Cargo workspace 中加入插件 crate，提供清单、默认启动策略、运行时工厂和命令处理器。在宿主的 `builtins()` 注册。平台专属依赖和构建步骤应配合 Cargo 目标条件。仅展示待迁入项时使用 `Plugin::catalog`，不注册命令。
+2. 使用唯一的插件 ID，避免下划线和保留名 `host`。Rust 命令用 `#[tauri::command(rename = "插件ID_命令名")]` 声明对外名称，在插件内部用 `generate_handler!` 注册。前端统一经 `createApi(id)` 调用。未启动、已停用、未迁入或平台不支持的插件无法分发命令。
+3. 工厂在首次启动时创建状态。实现 `start`、`status`、`can_shutdown`、`shutdown`，支持停用后再次启动。业务线程、子进程、资源回收归插件负责。执行不可中断的任务时通过 `can_shutdown` 告知宿主。
+4. 在 `web/plugins/<id>/index.ts` 导出符合 `PluginUI` 的描述，清单 entry 与目录 ID 一致。使用 `defineAsyncComponent` 延迟加载工作区和小组件。工作区响应 active 变化，解除挂载时清理定时器和事件监听。小组件只读摘要，不启动后台检测。
+5. 保留原始配置目录和凭据标识。变更数据格式前先备份并验证回滚。
+
+宿主插件开关保存在 Tauri 应用配置目录的 `plugins.json`，损坏时暂停加载和写入。排序、固定、主题和小组件布局保存在本机 WebView 的 `toolbox.layout.v1`。ProxyGo 继续使用 `<config_dir>/proxygo/config.json`。
+
+## 验证
+
+```sh
+. ./env.sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --locked -p toolbox-desktop --features custom-protocol
+npm run build --prefix web
+(cd web && npx playwright install chromium && npm test)
+cargo run --locked -p toolbox-desktop --example smoke --features custom-protocol
+```
+
+Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测试默认跳过。已安装 Chromium 时可设置 `TOOLBOX_CHROMIUM` 指向可执行文件，跳过 Playwright 的浏览器下载。macOS 原生 smoke 使用临时 HOME 和隐私 WebView，短暂打开测试窗口，检查托盘关窗与恢复、命令路由、临时主机保存和删除、插件停用与重启，不连接真实 SSH 服务器。
+
+## 迁移边界
+
+- ProxyGo 已接入。后续可在工作区内部按业务模块继续将原有控制器改写为 Vue 组件。
+- Frameport 和 Codex 账号管家仅显示待迁入卡片。Frameport 接入前需处理 Go bridge 打包、钥匙串、选片标记和后台下载队列。Codex 接入前需抽取核心逻辑，保留写锁、备份和恢复流程，并设计敏感命令的调用隔离。

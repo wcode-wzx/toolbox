@@ -1,0 +1,16 @@
+[package]
+name = "plugin-proxygo"
+version = "0.2.1"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "ProxyGo as a built-in Toolbox plugin: SSH reverse tunnels, mirror checks, local Clash health and cache cleanup"
+
+[dependencies]
+plugin-api = { path = "../../crates/plugin-api" }
+dirs = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = "2"
+tokio = { version = "1", features = ["net", "io-util", "time", "rt"] }
+uuid = { version = "1", features = ["v4", "serde"] }

@@ -1,0 +1,17 @@
+pub mod desktop;
+pub mod registry;
+
+pub fn route(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    let host: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        registry::host_list_plugins,
+        registry::host_open_plugin,
+        registry::host_configure_plugin,
+        desktop::host_startup_settings,
+        desktop::host_set_autostart,
+    ];
+    if invoke.message.command().starts_with("host_") {
+        host(invoke)
+    } else {
+        registry::dispatch(invoke)
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "toolbox-desktop"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Toolbox host app: one Tauri shell for built-in tool plugins"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+plugin-api = { path = "../../crates/plugin-api" }
+plugin-proxygo = { path = "../../plugins/proxygo" }
+serde_json = "1"
+tempfile = "3"
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
