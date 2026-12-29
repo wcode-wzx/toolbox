@@ -1,15 +1,26 @@
 <script setup lang="ts">
-import {summary,bytes} from './summary'
+import {RefreshCw} from 'lucide-vue-next'
+import {summary,bytes,dateLabel} from './summary'
 defineProps<{started:boolean}>()
-const clock=(seconds:number)=>new Date(seconds*1000).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false})
 </script>
 <template>
-  <p v-if="!started || !summary">打开缓存清理后可查看扫描结果</p>
-  <p v-else-if="summary.busy">{{summary.busy}}</p>
-  <p v-else-if="summary.failed" class="error">部分操作失败，请打开缓存清理查看详情</p>
-  <div v-else class="metrics" :title="'最近扫描 · '+new Date(summary.scannedAt*1000).toLocaleString('zh-CN')">
-    <span><b>{{bytes(summary.bytes)}}</b>可回收空间</span>
-    <span><b>{{summary.count}} 项</b>可清理</span>
-    <span><b>{{summary.scannedAt?clock(summary.scannedAt):'—'}}</b>最近扫描</span>
-  </div>
+  <p v-if="!started || !summary">打开垃圾清理后可查看扫描结果</p>
+  <p v-else-if="summary.busy" role="status">{{summary.busy}}</p>
+  <template v-else>
+    <p v-if="summary.failed" class="error">请打开垃圾清理查看上次操作结果</p>
+    <div v-else class="metrics">
+      <span><b>{{bytes(summary.bytes)}}</b>预计可回收</span>
+      <span><b>{{summary.free==null?'—':bytes(summary.free)}}</b>磁盘可用</span>
+      <span><b>{{summary.count}} 项</b>可清理</span>
+    </div>
+    <footer>
+      <span>上次扫描 {{dateLabel(summary.scannedAt)}}</span>
+      <button v-if="summary.rescan" @click="summary.rescan()"><RefreshCw/>重新扫描</button>
+    </footer>
+  </template>
 </template>
+<style scoped>
+footer{margin-top:10px;font-size:12px;color:var(--muted)}
+button{color:var(--accent);min-height:24px;padding:2px}
+button svg{width:14px;height:14px}
+</style>

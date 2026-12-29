@@ -13,7 +13,7 @@
 | Frameport | `frameport-v<版本>` | `frameport-<版本>-macos-<架构>`，内含相机桥 |
 | Codex 账号管家 | `codex-v<版本>` | `codex-<版本>-macos-<架构>` |
 | 本机体检 | `health-v<版本>` | `health-<版本>-macos-<架构>`，可执行文件 |
-| 缓存清理 | `cache-v<版本>` | `cache-<版本>-macos-<架构>`，可执行文件 |
+| 垃圾清理 | `cache-v<版本>` | `cache-<版本>-macos-<架构>`，可执行文件 |
 
 使用单仓库 `wcode-wzx/toolbox`。宿主读取 main 分支 `updates/v1/stable.json` 或 `updates/v1/beta.json`。原 `updates/stable.json` 保留主程序条目，供 0.1.0 客户端升级。稳定版拒收预发布版本。每个通道的 revision 单调递增，同一平台和组件只能提升版本。更正已发布文件时发新版本，保留历史 Release 的原文件以供回滚。
 
@@ -21,7 +21,7 @@
 
 1. 更新 Cargo 版本、索引和版本说明，在干净的 main 分支执行完整回归。设置 `TOOLBOX_SIGNING_KEY_PATH` 指向仓库外的私钥。它是未加密文件，限制本机读取权限，单独加密备份。更新签名和 Apple 签名相互独立。
 2. 推荐设置 `TOOLBOX_MACOS_IDENTITY` 和 `TOOLBOX_NOTARY_PROFILE`。构建脚本对内嵌相机桥、插件和 .app 签名，提交公证后装订应用票据。无 Developer ID 时须显式设置 `TOOLBOX_ALLOW_ADHOC=yes`，发布说明会标注未公证。
-3. 依次运行以下命令。首发使用 `all`，后续可指定一个组件 ID。脚本在 Cargo 目标目录的 `release-dist` 中暂存包和清单。下一次发布使用新的构建目录。单独发布插件时可指定 `TOOLBOX_MIN_HOST`，默认 1.0.0。
+3. 依次运行以下命令。首发使用 `all`，后续可指定一个组件 ID。使用 `cache+toolbox` 可同时发布垃圾清理与主程序，保留其他插件的现有版本。脚本在 Cargo 目标目录的 `release-dist` 中暂存包和清单。下一次发布使用新的构建目录。单独发布插件时可指定 `TOOLBOX_MIN_HOST`，默认 1.0.0。垃圾清理始终采用插件清单声明的最低宿主版本。
 
 ```sh
 scripts/build-release.sh all

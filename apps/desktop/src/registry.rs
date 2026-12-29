@@ -548,6 +548,7 @@ mod tests {
             "cache_scan",
             "cache_clean",
             "cache_cancel",
+            "cache_reveal",
         ] {
             assert!(registry.handler(cmd).is_err());
         }

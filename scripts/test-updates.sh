@@ -17,24 +17,24 @@ echo '[workspace]
 resolver = "2"
 members = ["plugins/*","crates/plugin-api","crates/native-runtime"]' > "$dir/src/Cargo.toml"
 sed -n '/^\[workspace.package\]/,$p' Cargo.toml >> "$dir/src/Cargo.toml"
-sed -i '' 's/^version = .*/version = "1.1.0"/' "$dir"/src/plugins/*/Cargo.toml
+sed -i '' 's/^version = .*/version = "1.2.0"/' "$dir"/src/plugins/*/Cargo.toml
 cargo build --locked --release -p toolbox-updater
 cargo build --offline --release --manifest-path "$dir/src/Cargo.toml" --target-dir "$dir/build" -p plugin-cache -p plugin-health -p plugin-proxygo -p plugin-frameport -p plugin-codex
 sign="$CARGO_TARGET_DIR/release/toolbox-updater"
 "$sign" keygen "$dir/public.key"
 for id in cache health frameport proxygo codex; do
     cp "$dir/build/release/plugin-$id" "$dir/"
-    "$sign" stable "$dir" "$id" 1.1.0 1.0.0 "$dir/plugin-$id" "隔离升级测试"
+    "$sign" stable "$dir" "$id" 1.2.0 1.0.0 "$dir/plugin-$id" "隔离升级测试"
 done
-"$sign" beta "$dir" health 1.1.0 1.0.0 "$dir/plugin-cache" "错误身份"
+"$sign" beta "$dir" health 1.2.0 1.0.0 "$dir/plugin-cache" "错误身份"
 cp "$dir/plugin-cache" "$dir/broken"
-"$sign" beta "$dir" cache 1.1.0 1.0.0 "$dir/broken" "损坏文件"
+"$sign" beta "$dir" cache 1.2.0 1.0.0 "$dir/broken" "损坏文件"
 printf x >> "$dir/broken"
 cargo build --locked --release -p toolbox-desktop --example smoke --features custom-protocol
 cargo build --locked --release -p plugin-health -p plugin-cache -p plugin-proxygo -p plugin-frameport -p plugin-codex --bins
-for version in 1.0.0 1.1.0; do
+for version in 1.0.0 1.2.0; do
     bundle="$dir/Toolbox.app"
-    if [[ "$version" == 1.1.0 ]]; then bundle="$dir/new/Toolbox.app"; fi
+    if [[ "$version" == 1.2.0 ]]; then bundle="$dir/new/Toolbox.app"; fi
     mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
     echo "$version" > "$bundle/Contents/Resources/version"
     cp "$CARGO_TARGET_DIR/release/examples/smoke" "$bundle/Contents/MacOS/toolbox-desktop"
@@ -46,7 +46,7 @@ done
 COPYFILE_DISABLE=1 tar -czf "$dir/previous.app.tar.gz" -C "$dir" Toolbox.app
 "$sign" stable "$dir" toolbox 1.0.0 1.0.0 "$dir/previous.app.tar.gz" "测试原版"
 COPYFILE_DISABLE=1 tar -czf "$dir/Toolbox.app.tar.gz" -C "$dir/new" Toolbox.app
-"$sign" stable "$dir" toolbox 1.1.0 1.0.0 "$dir/Toolbox.app.tar.gz" "测试应用替换"
+"$sign" stable "$dir" toolbox 1.2.0 1.0.0 "$dir/Toolbox.app.tar.gz" "测试应用替换"
 unset TOOLBOX_SIGNING_KEY_PATH
 export TOOLBOX_TEST_UPDATES="$dir"
 # Existing preferences and profiles from the in-process implementation.
@@ -63,7 +63,7 @@ for phase in install rollback recover; do
     cmp "$prefs/proxygo/config.json" "$dir/original-profile"
     cmp "$prefs/app.toolbox.desktop.smoke/plugins.json" "$dir/original-prefs"
     if [[ "$phase" == install ]]; then
-        test "$(cat "$dir/Toolbox.app/Contents/Resources/version")" = 1.1.0
+        test "$(cat "$dir/Toolbox.app/Contents/Resources/version")" = 1.2.0
     else
         test "$(cat "$dir/Toolbox.app/Contents/Resources/version")" = 1.0.0
     fi

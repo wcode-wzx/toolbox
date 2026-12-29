@@ -5,5 +5,5 @@ import type {PluginUI} from '../../src/api'
 export default {
   icon: BroomIcon,
   page: defineAsyncComponent(() => import('./Workspace.vue')),
-  widgets: [{id:'summary', name:'缓存概览', icon:BroomIcon, component:defineAsyncComponent(() => import('./Overview.vue'))}],
+  widgets: [{id:'summary', name:'清理概览', icon:BroomIcon, component:defineAsyncComponent(() => import('./Overview.vue'))}],
 } satisfies PluginUI

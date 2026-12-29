@@ -56,7 +56,7 @@ test.beforeEach(async({page})=>{
   await page.goto('/')
   await page.getByRole('link',{name:'ProxyGo'}).click()
   await expect(page.locator('.host-item')).toHaveCount(4)
-  await expect(page.locator('.plugin-nav')).not.toContainText(/本机体检|缓存清理/)
+  await expect(page.locator('.plugin-nav')).not.toContainText(/本机体检|垃圾清理/)
 })
 const click=(page:Page,name:string)=>page.getByRole('button',{name,exact:true}).click()
 const argsFor=(page:Page,name:string)=>page.evaluate(name=>(window as any).calls.filter((v:any)=>v.cmd==='proxygo_'+name).map((v:any)=>v.args),name)

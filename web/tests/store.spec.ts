@@ -41,7 +41,7 @@ test.beforeEach(async({page})=>{
           calls.push(args.mode)
           const remote=args.mode!=='local'
           const entries=plugins.map(p=>({...p,installedVersion:p.runtime==='builtin'?p.version:null,
-            update:remote&&p.id==='cache',version:remote&&p.id==='cache'?'1.1.0':p.version,
+            update:remote&&p.id==='cache',version:remote&&p.id==='cache'?'1.2.0':p.version,
             permissions:p.capabilities,addedPermissions:[],incompatibility:null}))
           const version=(window as any).sampleVersion
           if(version)entries.push({...sample,version,installedVersion:localVersion,previousVersion:previous,
@@ -81,9 +81,9 @@ test('lazy store, filters and offline / CLI version checks',async({page},testInf
   await expect(page.getByRole('alert')).toContainText('无法读取公开索引')
   await page.getByRole('button',{name:'有更新'}).click()
   await expect(page.getByRole('article')).toHaveCount(1)
-  await page.getByRole('button',{name:'缓存清理 详情'}).click()
+  await page.getByRole('button',{name:'垃圾清理 详情'}).click()
   const modal=page.getByRole('dialog')
-  await expect(modal).toContainText('1.0.0')
+  await expect(modal).toContainText('1.2.0')
   await expect(modal).toContainText('1.1.0')
   await expect(modal).toContainText('cache-cleanup')
   await modal.getByText('查看源码').click()
@@ -112,7 +112,7 @@ test('bottom credit remains accessible and links to the project',async({page})=>
   expect(await page.evaluate(()=>(window as any).links)).toEqual([{repository:'wcode-wzx/toolbox'}])
   await page.keyboard.press('Escape')
   await page.getByRole('link',{name:'插件商店'}).click()
-  await page.getByRole('button',{name:'缓存清理 详情'}).click()
+  await page.getByRole('button',{name:'垃圾清理 详情'}).click()
   await page.getByRole('button',{name:'启用并打开'}).click()
   await expect(page).toHaveURL(/#\/plugin\/cache$/)
   expect(await page.evaluate(()=>(window as any).calls)).toContain('host_configure_plugin')

@@ -85,12 +85,14 @@
     await expectBlocked('health_action',read)
     await expectBlocked('health_overview')
     const scan = await invoke('cache_scan')
-    if (!scan.scan_id || !Array.isArray(scan.targets)) throw Error('缓存扫描结果无效')
+    if (scan.protection!==1 || !scan.scan_id || !Array.isArray(scan.targets) || !scan.disk_bytes) throw Error('垃圾扫描结果无效')
+    await expectBlocked('cache_reveal',{scan_id:scan.scan_id,id:'unknown'})
+    await expectBlocked('cache_clean',{request:{scan_id:scan.scan_id,ids:['unknown'],path:'/'}})
     try {
       await invoke('cache_clean',{request:{scan_id:scan.scan_id,ids:[]}})
       throw Error('未拦截空清理请求')
     } catch (e) {
-      if (!String(e).includes('请先选择缓存项目')) throw e
+      if (!String(e).includes('请先选择清理项目')) throw e
     }
     await expectBlocked('cache_clean',{request:{scan_id:0,ids:['smoke-invalid']}})
     await invoke('host_configure_plugin',{id:'cache',enabled:false,startup:false})
@@ -109,6 +111,14 @@
       frameport.click()
       await wait(() => !document.hidden, '演示相机窗口可见')
       await click('.fp-hero button')
+      // WebKit can hide the window during the asynchronous connection. In that
+      // case Frameport returns to the library and pauses thumbnail requests.
+      await wait(() => document.querySelector('.fp-device .live'), '演示相机已连接')
+      await foreground()
+      await wait(() => document.querySelector('.fp-nav button:nth-of-type(2):enabled'), '相机照片入口')
+      if (document.querySelector('.fp-nav button:first-of-type[aria-current]')) {
+        await click('.fp-nav button:nth-of-type(2)')
+      }
       await wait(() => document.querySelectorAll('.fp-art img').length===8, '相机缩略图')
       await click('.fp-photo')
       await click('.fp-open')
@@ -129,6 +139,7 @@
       await foreground()
       frameport.click()
       await click('.fp-nav button')
+      await foreground()
       await wait(() => document.querySelectorAll('.fp-art img').length===2, '演示图库')
       await click('.fp-nav button:nth-of-type(4)')
       await click('.fp-connect .actions .outline')

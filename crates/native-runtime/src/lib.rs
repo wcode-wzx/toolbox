@@ -196,9 +196,9 @@ pub fn health(version: &'static str) -> PluginManifest {
 pub fn cache(version: &'static str) -> PluginManifest {
     PluginManifest {
         id: "cache",
-        name: "缓存清理",
+        name: "垃圾清理",
         version,
-        description: "扫描和清理本机开发工具缓存",
+        description: "清理缓存与构建产物，查找大文件",
         entry: Some("cache"),
         platforms: vec![
             plugin_api::Platform::Macos,

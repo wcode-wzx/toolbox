@@ -1,11 +1,15 @@
-use crate::task::Task;
+use crate::{
+    discovery::{Discovery, Options},
+    safety::{Snapshot, CHANGED},
+    task::Task,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
-    env, fs,
+    env,
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -19,10 +23,18 @@ pub struct CacheTarget {
     pub available: bool,
     pub cleanable: bool,
     pub detail: Option<String>,
+    pub modified: u64,
+    pub method: &'static str,
+    pub review: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct CacheScan {
+    pub protection: u8,
+    pub free_bytes: Option<u64>,
+    pub disk_bytes: Option<u64>,
+    pub skipped: usize,
+    pub truncated: bool,
     pub scan_id: u64,
     pub targets: Vec<CacheTarget>,
     pub total_bytes: u64,
@@ -30,7 +42,12 @@ pub struct CacheScan {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CacheCleanRequest {
+    #[serde(default)]
+    pub confirm_review: bool,
+    #[serde(default)]
+    pub confirm_prune: bool,
     pub scan_id: u64,
     pub ids: Vec<String>,
 }
@@ -62,11 +79,8 @@ pub struct CacheProgress {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum CleanOperation {
-    Directory {
-        path: PathBuf,
-        identity: DirectoryId,
-    },
+pub(crate) enum CleanOperation {
+    Local(Snapshot),
     DockerBuilder {
         program: PathBuf,
         context: String,
@@ -81,37 +95,12 @@ enum CleanOperation {
 }
 
 #[derive(Debug, Clone)]
-struct InternalTarget {
-    public: CacheTarget,
-    operation: Option<CleanOperation>,
+pub(crate) struct InternalTarget {
+    pub public: CacheTarget,
+    pub operation: Option<CleanOperation>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct DirectoryId {
-    canonical: PathBuf,
-    #[cfg(unix)]
-    device_inode: (u64, u64),
-    #[cfg(not(unix))]
-    created: SystemTime,
-}
-
-fn directory_id(path: &Path) -> Result<DirectoryId, String> {
-    let metadata = fs::symlink_metadata(path).map_err(|e| e.to_string())?;
-    if !metadata.is_dir() {
-        return Err("缓存目录已变化，请重新扫描".into());
-    }
-    #[cfg(unix)]
-    use std::os::unix::fs::MetadataExt;
-    Ok(DirectoryId {
-        canonical: path.canonicalize().map_err(|e| e.to_string())?,
-        #[cfg(unix)]
-        device_inode: (metadata.dev(), metadata.ino()),
-        #[cfg(not(unix))]
-        created: metadata.created().map_err(|e| e.to_string())?,
-    })
-}
-
-fn now_seconds() -> u64 {
+pub(crate) fn now_seconds() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs())
@@ -119,15 +108,6 @@ fn now_seconds() -> u64 {
 
 fn home_dir() -> Option<PathBuf> {
     dirs::home_dir()
-}
-
-fn display_path(path: &Path) -> String {
-    if let Some(home) = home_dir() {
-        if let Ok(relative) = path.strip_prefix(home) {
-            return format!("~/{}", relative.display());
-        }
-    }
-    path.display().to_string()
 }
 
 fn find_program(name: &str) -> Option<PathBuf> {
@@ -194,111 +174,6 @@ fn parse_bytes(value: &str) -> Option<u64> {
     Some((number * multiplier).round() as u64)
 }
 
-fn directory_size(task: &Task, path: &Path) -> Result<u64, String> {
-    let metadata = fs::symlink_metadata(path)
-        .map_err(|error| format!("读取 {} 失败：{error}", path.display()))?;
-    if metadata.file_type().is_symlink() {
-        return Ok(0);
-    }
-    if metadata.is_file() {
-        return Ok(metadata.len());
-    }
-    if !metadata.is_dir() {
-        return Ok(0);
-    }
-    let mut total: u64 = 0;
-    for entry in
-        fs::read_dir(path).map_err(|error| format!("读取 {} 失败：{error}", path.display()))?
-    {
-        task.check()?;
-        let entry = entry.map_err(|error| format!("读取 {} 失败：{error}", path.display()))?;
-        let child = entry.path();
-        let metadata = fs::symlink_metadata(&child)
-            .map_err(|error| format!("读取 {} 失败：{error}", child.display()))?;
-        if metadata.file_type().is_symlink() {
-            continue;
-        }
-        total = total.saturating_add(if metadata.is_dir() {
-            directory_size(task, &child)?
-        } else {
-            metadata.len()
-        });
-    }
-    Ok(total)
-}
-
-fn clean_directory(task: &Task, path: &Path, identity: &DirectoryId) -> Result<u64, String> {
-    let before = directory_size(task, path)?;
-    if &directory_id(path)? != identity {
-        return Err("缓存目录已变化，请重新扫描".into());
-    }
-    for entry in
-        fs::read_dir(path).map_err(|error| format!("读取 {} 失败：{error}", path.display()))?
-    {
-        task.check()?;
-        let entry = entry.map_err(|error| format!("读取 {} 失败：{error}", path.display()))?;
-        let child = entry.path();
-        let metadata = fs::symlink_metadata(&child)
-            .map_err(|error| format!("读取 {} 失败：{error}", child.display()))?;
-        if metadata.file_type().is_symlink() || metadata.is_file() {
-            fs::remove_file(&child)
-                .map_err(|error| format!("删除 {} 失败：{error}", child.display()))?;
-        } else if metadata.is_dir() {
-            fs::remove_dir_all(&child)
-                .map_err(|error| format!("删除 {} 失败：{error}", child.display()))?;
-        }
-    }
-    let after = directory_size(task, path)?;
-    Ok(before.saturating_sub(after))
-}
-
-fn directory_target(
-    task: &Task,
-    id: &str,
-    name: &str,
-    category: &str,
-    description: &str,
-    path: PathBuf,
-) -> InternalTarget {
-    let result = directory_id(&path).and_then(|identity| {
-        let size = directory_size(task, &path)?;
-        Ok((
-            size,
-            CleanOperation::Directory {
-                path: path.clone(),
-                identity,
-            },
-        ))
-    });
-    let (size_bytes, operation, detail) = match result {
-        Ok((size, op)) => (size, Some(op), None),
-        Err(e) => (
-            0,
-            None,
-            Some(if path.exists() {
-                e
-            } else {
-                "未找到缓存目录".into()
-            }),
-        ),
-    };
-    let available = operation.is_some();
-    InternalTarget {
-        public: CacheTarget {
-            id: id.into(),
-            name: name.into(),
-            category: category.into(),
-            description: description.into(),
-            path: Some(display_path(&path)),
-            size_bytes,
-            available,
-            cleanable: available,
-            detail,
-        },
-        operation,
-    }
-}
-
 fn unavailable_target(
     id: &str,
     name: &str,
@@ -309,6 +184,9 @@ fn unavailable_target(
 ) -> InternalTarget {
     InternalTarget {
         public: CacheTarget {
+            modified: 0,
+            method: "prune",
+            review: true,
             id: id.into(),
             name: name.into(),
             category: category.into(),
@@ -321,77 +199,6 @@ fn unavailable_target(
         },
         operation,
     }
-}
-
-fn cache_directory_candidates() -> Vec<(String, String, String, String, Vec<PathBuf>)> {
-    let Some(home) = home_dir() else {
-        return Vec::new();
-    };
-    let cache = dirs::cache_dir().unwrap_or_else(|| home.join(".cache"));
-    let pip_paths = if cfg!(windows) {
-        vec![
-            cache.join("pip/Cache"),
-            cache.join("pip"),
-            home.join(".cache/pip"),
-        ]
-    } else {
-        vec![cache.join("pip"), home.join(".cache/pip")]
-    };
-    let uv_paths = if cfg!(windows) {
-        vec![
-            cache.join("uv/cache"),
-            cache.join("uv"),
-            home.join(".cache/uv"),
-        ]
-    } else {
-        vec![cache.join("uv"), home.join(".cache/uv")]
-    };
-    let npm_paths = if cfg!(windows) {
-        vec![
-            cache.join("npm-cache/_cacache"),
-            cache.join("npm/_cacache"),
-            home.join(".npm/_cacache"),
-        ]
-    } else {
-        vec![home.join(".npm/_cacache"), cache.join("npm/_cacache")]
-    };
-    vec![
-        (
-            "python-pip".into(),
-            "Python · pip".into(),
-            "Python".into(),
-            "pip 下载的 wheel 和源码包缓存，可安全重新下载。".into(),
-            pip_paths,
-        ),
-        (
-            "python-uv".into(),
-            "Python · uv".into(),
-            "Python".into(),
-            "uv 的包和构建缓存，可安全重新生成。".into(),
-            uv_paths,
-        ),
-        (
-            "node-npm".into(),
-            "Node.js · npm".into(),
-            "开发工具".into(),
-            "npm 的内容寻址缓存，不会删除项目或全局安装的包。".into(),
-            npm_paths,
-        ),
-        (
-            "rust-cargo".into(),
-            "Rust · Cargo registry".into(),
-            "开发工具".into(),
-            "Cargo 下载的 crate 压缩包缓存，构建时会按需重新下载。".into(),
-            vec![home.join(".cargo/registry/cache")],
-        ),
-        (
-            "homebrew".into(),
-            "Homebrew".into(),
-            "开发工具".into(),
-            "Homebrew 下载的安装包缓存，不会卸载已安装的软件。".into(),
-            vec![cache.join("Homebrew"), home.join("Library/Caches/Homebrew")],
-        ),
-    ]
 }
 
 fn docker_identity(task: &Task, program: &Path) -> Result<CleanOperation, String> {
@@ -503,6 +310,9 @@ fn kiri_targets(task: &Task, program: Option<&Path>) -> Vec<InternalTarget> {
             if let Some(size) = size {
                 targets.push(InternalTarget {
                     public: CacheTarget {
+                        modified: 0,
+                        method: "prune",
+                        review: true,
                         id: "kiri-build".into(),
                         name: "Kiri · BuildKit 构建缓存".into(),
                         category: "容器工具".into(),
@@ -546,6 +356,9 @@ fn kiri_targets(task: &Task, program: Option<&Path>) -> Vec<InternalTarget> {
             let total = value["total_bytes"].as_u64().unwrap_or(0);
             targets.push(InternalTarget {
                 public: CacheTarget {
+                    modified: 0,
+                    method: "prune",
+                    review: true,
                     id: "kiri-forge".into(),
                     name: "Kiri · Forge 构建缓存".into(),
                     category: "容器工具".into(),
@@ -603,65 +416,72 @@ fn progress_percent(current: usize, total: usize, maximum: u8) -> u8 {
         .min(usize::from(maximum)) as u8
 }
 
-fn candidate(paths: &[PathBuf]) -> PathBuf {
-    paths
-        .iter()
-        .find(|p| p.is_dir())
-        .unwrap_or(&paths[0])
-        .clone()
-}
-
 pub(crate) struct Plan {
     scan_id: u64,
+    issued: Instant,
+    home: PathBuf,
     targets: Vec<InternalTarget>,
 }
 
-pub fn scan(task: &Task) -> Result<(CacheScan, Plan), String> {
+pub fn scan(task: &Task, options: Options) -> Result<(CacheScan, Plan), String> {
     static NEXT: AtomicU64 = AtomicU64::new(1);
-    let mut targets = Vec::new();
-    for (id, name, category, description, candidates) in cache_directory_candidates() {
+    task.check()?;
+    let home = home_dir()
+        .ok_or("用户目录不可用")?
+        .canonicalize()
+        .map_err(|_| "用户目录不可用")?;
+    let mut discovery = Discovery::new(&home, task, &options)?;
+    discovery.collect(&options)?;
+    let mut targets = discovery.targets;
+    if options.containers {
         task.check()?;
-        targets.push(directory_target(
-            task,
-            &id,
-            &name,
-            &category,
-            &description,
-            candidate(&candidates),
-        ));
+        targets.push(docker_target(task, find_program("docker").as_deref()));
+        task.check()?;
+        targets.extend(kiri_targets(task, find_program("kiri").as_deref()));
     }
-    targets.push(docker_target(task, find_program("docker").as_deref()));
     task.check()?;
-    targets.extend(kiri_targets(task, find_program("kiri").as_deref()));
-    task.check()?;
-    // Keep scan tokens distinct across worker replacements and safe for JavaScript.
     let scan_id = (u64::from(std::process::id()) << 20) | NEXT.fetch_add(1, Ordering::Relaxed);
     let scan = CacheScan {
+        protection: 1,
         scan_id,
-        total_bytes: targets.iter().map(|t| t.public.size_bytes).sum(),
+        free_bytes: fs2::available_space(&home).ok(),
+        disk_bytes: fs2::total_space(&home).ok(),
+        skipped: discovery.skipped,
+        truncated: discovery.truncated,
+        total_bytes: targets
+            .iter()
+            .filter(|t| t.public.cleanable)
+            .map(|t| t.public.size_bytes)
+            .sum(),
         targets: targets.iter().map(|t| t.public.clone()).collect(),
         scanned_at: now_seconds(),
     };
-    Ok((scan, Plan { scan_id, targets }))
+    Ok((
+        scan,
+        Plan {
+            scan_id,
+            issued: Instant::now(),
+            home,
+            targets,
+        },
+    ))
 }
 
-const CHANGED: &str = "清理目标已变化，请重新扫描并确认";
-
-fn verify(task: &Task, target: &InternalTarget) -> Result<(), String> {
+fn verify(task: &Task, home: &Path, target: &InternalTarget) -> Result<(), String> {
     task.check()?;
     let operation = target.operation.as_ref().ok_or(CHANGED)?;
     let same = match operation {
-        CleanOperation::Directory { path, identity } => {
-            let paths = cache_directory_candidates()
-                .into_iter()
-                .find(|t| t.0 == target.public.id)
-                .ok_or(CHANGED)?
-                .4;
-            candidate(&paths) == *path && directory_id(path).as_ref() == Ok(identity)
+        CleanOperation::Local(snap) => {
+            snap.verify(task, home)?;
+            target.public.category != crate::discovery::BUILD
+                || crate::discovery::known_build(home, &snap.path)
         }
-        CleanOperation::DockerBuilder { program, .. } => {
+        CleanOperation::DockerBuilder {
+            program, context, ..
+        } => {
             find_program("docker").as_ref() == Some(program)
                 && docker_identity(task, program)? == *operation
+                && docker_build_cache(task, program, context)?.0 == target.public.size_bytes
         }
         CleanOperation::KiriBuilder { program } | CleanOperation::KiriForge { program } => {
             find_program("kiri").as_ref() == Some(program)
@@ -670,6 +490,7 @@ fn verify(task: &Task, target: &InternalTarget) -> Result<(), String> {
                         && t.public.id == target.public.id
                         && t.operation == target.operation
                         && t.public.path == target.public.path
+                        && t.public.size_bytes == target.public.size_bytes
                 })
         }
     };
@@ -681,9 +502,10 @@ fn verify(task: &Task, target: &InternalTarget) -> Result<(), String> {
 
 fn clean_operation(task: &Task, operation: &CleanOperation) -> Result<(u64, String), String> {
     match operation {
-        CleanOperation::Directory { path, identity } => {
-            let bytes = clean_directory(task, path, identity)?;
-            Ok((bytes, format!("已清理 {}", display_path(path))))
+        CleanOperation::Local(snap) => {
+            task.check()?;
+            snap.trash()?;
+            Ok((snap.bytes, "已移入废纸篓，清空后才会释放空间".into()))
         }
         CleanOperation::DockerBuilder {
             program, context, ..
@@ -731,16 +553,61 @@ fn clean_operation(task: &Task, operation: &CleanOperation) -> Result<(u64, Stri
 }
 
 impl Plan {
+    fn current(&self, id: u64) -> bool {
+        self.scan_id == id && self.issued.elapsed() < Duration::from_secs(900)
+    }
+    pub fn reveal(&self, scan_id: u64, id: &str) -> Result<(), String> {
+        if !self.current(scan_id) {
+            return Err(CHANGED.into());
+        }
+        let Some(CleanOperation::Local(snapshot)) = self
+            .targets
+            .iter()
+            .find(|t| t.public.id == id)
+            .and_then(|t| t.operation.as_ref())
+        else {
+            return Err(CHANGED.into());
+        };
+        let path = &snapshot.path;
+        if !crate::safety::direct(&self.home, path) {
+            return Err(CHANGED.into());
+        }
+        #[cfg(target_os = "macos")]
+        let result = std::process::Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(path)
+            .output();
+        #[cfg(windows)]
+        let result = std::process::Command::new("explorer.exe")
+            .arg(path.parent().ok_or(CHANGED)?)
+            .output();
+        #[cfg(not(any(windows, target_os = "macos")))]
+        let result = std::process::Command::new("/usr/bin/xdg-open")
+            .arg(path.parent().ok_or(CHANGED)?)
+            .output();
+        if result.is_ok_and(|s| s.status.success()) {
+            Ok(())
+        } else {
+            Err("无法在文件管理器中显示".into())
+        }
+    }
     pub fn clean(
         &self,
         request: CacheCleanRequest,
         task: &Task,
         mut progress: impl FnMut(CacheProgress),
     ) -> Result<CacheCleanResult, String> {
-        if request.scan_id != self.scan_id {
+        if !self.current(request.scan_id) || request.ids.is_empty() || request.ids.len() > 650 {
             return Err(CHANGED.into());
         }
-        clean_targets(request, task, &mut progress, &self.targets, verify)
+        clean_targets(
+            request,
+            task,
+            &mut progress,
+            &self.targets,
+            |task, t| verify(task, &self.home, t),
+            clean_operation,
+        )
     }
 }
 
@@ -750,6 +617,7 @@ fn clean_targets(
     progress: &mut impl FnMut(CacheProgress),
     targets: &[InternalTarget],
     validate: impl Fn(&Task, &InternalTarget) -> Result<(), String>,
+    execute: impl Fn(&Task, &CleanOperation) -> Result<(u64, String), String>,
 ) -> Result<CacheCleanResult, String> {
     let mut seen = HashSet::new();
     let requested = request
@@ -764,7 +632,7 @@ fn clean_targets(
         total,
         percent: 0,
         target_id: None,
-        message: "正在读取缓存状态…".into(),
+        message: "正在核对清理范围…".into(),
     });
     // Validate the entire batch before touching any target. Never substitute
     // a newly discovered operation for one the user confirmed.
@@ -779,6 +647,12 @@ fn clean_targets(
                     && t.public.size_bytes > 0
             })
             .ok_or(CHANGED)?;
+        if target.public.review && !request.confirm_review {
+            return Err("请确认已逐项核对清理范围".into());
+        }
+        if target.public.method == "prune" && !request.confirm_prune {
+            return Err("请单独确认不可撤销的容器清理".into());
+        }
         selected.push(target);
     }
     // Check the first target last, immediately before the first write.
@@ -802,7 +676,7 @@ fn clean_targets(
             message: format!("正在清理 {target_name}…"),
         });
         let result = match validate(task, target) {
-            Ok(()) => clean_operation(task, target.operation.as_ref().ok_or(CHANGED)?),
+            Ok(()) => execute(task, target.operation.as_ref().ok_or(CHANGED)?),
             Err(e) if index == 0 => return Err(e),
             Err(e) => Err(e),
         };
@@ -850,113 +724,7 @@ fn clean_targets(
 mod tests {
     use super::*;
 
-    #[test]
-    fn cleanup_deduplicates_and_only_removes_selected_cache_contents() {
-        let root = tempfile::tempdir().unwrap();
-        let mut targets = Vec::new();
-        for id in ["selected", "other"] {
-            let path = root.path().join(id);
-            fs::create_dir(&path).unwrap();
-            fs::write(path.join("data"), b"dummy").unwrap();
-            targets.push(directory_target(&Task::default(), id, id, "", "", path));
-        }
-        let mut progress = Vec::new();
-        let result = clean_targets(
-            CacheCleanRequest {
-                scan_id: 1,
-                ids: vec!["selected".into(), "selected".into()],
-            },
-            &Task::default(),
-            &mut |event| progress.push(event.percent),
-            &targets,
-            |_, _| Ok(()),
-        )
-        .unwrap();
-        assert_eq!(result.items.len(), 1);
-        assert!(result.items[0].success);
-        assert_eq!(result.total_bytes, 5);
-        assert!(root.path().join("selected").is_dir());
-        assert!(!root.path().join("selected/data").exists());
-        assert!(root.path().join("other/data").exists());
-        assert_eq!(progress.first(), Some(&0));
-        assert_eq!(progress.last(), Some(&99));
-    }
-
-    #[test]
-    fn expired_plan_or_changed_member_aborts_the_whole_batch() {
-        let root = tempfile::tempdir().unwrap();
-        let task = Task::default();
-        fs::write(root.path().join("keep"), b"data").unwrap();
-        let first = directory_target(&task, "first", "first", "", "", root.path().to_owned());
-        let mut second = first.clone();
-        second.public.id = "second".into();
-        let plan = Plan {
-            scan_id: 42,
-            targets: vec![first, second],
-        };
-        let request = CacheCleanRequest {
-            scan_id: 41,
-            ids: vec!["first".into(), "second".into()],
-        };
-        assert_eq!(
-            plan.clean(request.clone(), &task, |_| {}).unwrap_err(),
-            CHANGED
-        );
-        let result = clean_targets(request, &task, &mut |_| {}, &plan.targets, |_, target| {
-            if target.public.id == "second" {
-                Err(CHANGED.into())
-            } else {
-                Ok(())
-            }
-        });
-        assert_eq!(result.unwrap_err(), CHANGED);
-        assert!(root.path().join("keep").exists());
-    }
-
-    #[test]
-    fn replacing_a_directory_at_the_same_path_requires_a_new_scan() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("cache");
-        fs::create_dir(&path).unwrap();
-        let id = directory_id(&path).unwrap();
-        fs::rename(&path, root.path().join("previous")).unwrap();
-        fs::create_dir(&path).unwrap();
-        fs::write(path.join("keep"), b"data").unwrap();
-        assert!(clean_directory(&Task::default(), &path, &id).is_err());
-        assert!(path.join("keep").exists());
-    }
-
-    #[test]
-    fn cancellation_stops_remaining_targets() {
-        let task = Task::default();
-        let root = tempfile::tempdir().unwrap();
-        let mut targets = Vec::new();
-        for id in ["one", "two"] {
-            let path = root.path().join(id);
-            fs::create_dir(&path).unwrap();
-            fs::write(path.join("data"), b"abc").unwrap();
-            targets.push(directory_target(&task, id, id, "", "", path));
-        }
-        let result = clean_targets(
-            CacheCleanRequest {
-                scan_id: 1,
-                ids: vec!["one".into(), "two".into()],
-            },
-            &task,
-            &mut |p| {
-                if p.current == 1 {
-                    task.cancel()
-                }
-            },
-            &targets,
-            |t, _| t.check(),
-        )
-        .unwrap();
-        assert!(result.cancelled);
-        assert_eq!(result.items.len(), 1);
-        assert_eq!(result.total_bytes, 3);
-        assert!(root.path().join("two/data").exists());
-    }
+    use std::fs;
 
     #[cfg(unix)]
     #[test]
@@ -1001,21 +769,310 @@ esac
         assert_eq!(parse_bytes("450.5MB (99%)"), Some(472_383_488));
         assert_eq!(parse_bytes("-"), None);
     }
+}
+
+#[cfg(test)]
+mod safety_tests {
+    use super::*;
+    use std::fs;
+
+    fn seed(home: &Path, path: &str) -> PathBuf {
+        let f = home.join(path);
+        fs::create_dir_all(f.parent().unwrap()).unwrap();
+        fs::write(&f, b"testing").unwrap();
+        f
+    }
+    fn plan(home: &Path, options: Options) -> Plan {
+        let task = Task::default();
+        let mut d = Discovery::new(home, &task, &options).unwrap();
+        d.collect(&options).unwrap();
+        Plan {
+            home: home.into(),
+            scan_id: 42,
+            issued: Instant::now(),
+            targets: d.targets,
+        }
+    }
+    fn request(p: &Plan) -> CacheCleanRequest {
+        CacheCleanRequest {
+            scan_id: p.scan_id,
+            ids: p.targets.iter().map(|t| t.public.id.clone()).collect(),
+            confirm_prune: false,
+            confirm_review: false,
+        }
+    }
+    fn simulate(
+        p: &Plan,
+        req: CacheCleanRequest,
+        task: &Task,
+        progress: &mut impl FnMut(CacheProgress),
+    ) -> Result<CacheCleanResult, String> {
+        // Do not access the user's Trash. Use a disposable recovery directory.
+        let trash = p.home.join("recovery");
+        clean_targets(
+            req,
+            task,
+            progress,
+            &p.targets,
+            |task, t| verify(task, &p.home, t),
+            |_, op| {
+                let CleanOperation::Local(s) = op else {
+                    panic!("CLI must never run in tests")
+                };
+                fs::create_dir_all(&trash).unwrap();
+                fs::rename(&s.path, trash.join(s.path.file_name().unwrap()))
+                    .map_err(|e| e.to_string())?;
+                Ok((s.bytes, "test".into()))
+            },
+        )
+    }
 
     #[test]
-    fn local_cache_ids_are_stable() {
-        let ids = cache_directory_candidates()
-            .into_iter()
-            .map(|target| target.0)
-            .collect::<Vec<_>>();
-        for expected in [
-            "python-pip",
-            "python-uv",
-            "node-npm",
-            "rust-cargo",
-            "homebrew",
+    fn default_scope_covers_caches_but_never_user_downloads_or_chats() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        for path in [
+            ".cache/pip/x",
+            ".cache/uv/x",
+            ".npm/_cacache/x",
+            ".cache/pnpm/x",
+            ".cargo/registry/cache/x",
+            "Library/Caches/go-build/x",
+            "Library/Caches/Homebrew/downloads/x",
+            "Library/Application Support/Code/Cache/x",
+            "Library/Caches/Google/Chrome/Default/Cache/x",
+            "Library/Application Support/LarkShell/Cache/x",
+            "Library/Application Support/LarkShell/Local Storage/data",
+            "Downloads/installer.pkg",
+            "Library/Logs/today.log",
+            "Library/Caches/TemporaryItems/new.tmp",
+            "Library/Caches/arbitrary/data",
+            "Library/Containers/com.tencent.xinWeChat/Data/Documents/message.db",
         ] {
-            assert!(ids.iter().any(|id| id == expected));
+            seed(h, path);
         }
+        for path in [
+            "Library/Logs/old.log",
+            "Library/Caches/TemporaryItems/old.tmp",
+        ] {
+            let f = seed(h, path);
+            fs::File::open(f)
+                .unwrap()
+                .set_modified(UNIX_EPOCH + Duration::from_secs(1000))
+                .unwrap();
+        }
+        let p = plan(h, Options::default());
+        assert_eq!(p.targets.len(), 11);
+        assert_eq!(p.targets.iter().filter(|t| !t.public.review).count(), 7);
+        assert!(p.targets.iter().all(|t| t.public.method == "trash"));
+        let p = plan(
+            h,
+            Options {
+                messengers: true,
+                downloads: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(p.targets.len(), 13);
+    }
+
+    #[test]
+    fn project_artifacts_require_manifest_markers_and_no_sensitive_descendants() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        for path in [
+            "Projects/ui/package.json",
+            "Projects/ui/node_modules/.bin/tool",
+            "Projects/ui/dist/index.html",
+            "Projects/ui/build/static/a",
+            "Projects/rust/Cargo.toml",
+            "Projects/rust/target/.rustc_info.json",
+            "Projects/notes/build/static/a",
+            "Projects/doc/dist/important",
+            "Projects/secret/package.json",
+            "Projects/secret/dist/index.html",
+            "Projects/secret/dist/.env",
+            "Projects/hidden/package.json",
+            "Projects/hidden/build/index.html",
+            "Projects/hidden/build/.git/config",
+            "Projects/nested/package.json",
+            "Projects/nested/dist/personal.txt",
+        ] {
+            seed(h, path);
+        }
+        assert!(plan(h, Options::default()).targets.is_empty());
+        let p = plan(
+            h,
+            Options {
+                projects: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(p.targets.len(), 4);
+        assert!(p
+            .targets
+            .iter()
+            .all(|t| t.public.review && t.public.category == "构建产物"));
+        assert!(simulate(&p, request(&p), &Task::default(), &mut |_| {})
+            .unwrap_err()
+            .contains("逐项"));
+        assert!(!h.join("recovery").exists());
+    }
+
+    #[test]
+    fn lost_project_marker_aborts_even_when_contents_are_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        let manifest = seed(h, "Projects/Demo/package.json");
+        let data = seed(h, "Projects/Demo/dist/index.html");
+        let p = plan(
+            h,
+            Options {
+                projects: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(p.targets.len(), 1);
+        fs::rename(manifest, h.join("moved-manifest")).unwrap();
+        let mut req = request(&p);
+        req.confirm_review = true;
+        assert_eq!(
+            simulate(&p, req, &Task::default(), &mut |_| {}).unwrap_err(),
+            CHANGED
+        );
+        assert!(data.exists());
+    }
+
+    #[test]
+    fn arbitrary_paths_and_personal_files_are_never_cleanable() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        for path in [
+            "Downloads/movie.mp4",
+            "Documents/report.pdf",
+            "Desktop/book.zip",
+        ] {
+            let f = seed(h, path);
+            fs::OpenOptions::new()
+                .write(true)
+                .open(f)
+                .unwrap()
+                .set_len(20 * 1024 * 1024)
+                .unwrap();
+        }
+        seed(h, "Downloads/old.dmg");
+        let p = plan(
+            h,
+            Options {
+                downloads: true,
+                documents: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(p.targets.len(), 4);
+        assert_eq!(p.targets.iter().filter(|t| !t.public.cleanable).count(), 3);
+        let mut req = request(&p);
+        req.confirm_review = true;
+        assert!(simulate(&p, req, &Task::default(), &mut |_| {}).is_err());
+        assert!(!h.join("recovery").exists());
+        assert!(serde_json::from_str::<CacheCleanRequest>(
+            r#"{"scan_id":42,"ids":["item-1"],"path":"/"}"#
+        )
+        .is_err());
+        assert!(serde_json::from_str::<Options>(r#"{"root":"/"}"#).is_err());
+    }
+
+    #[test]
+    fn protected_children_and_redirected_paths_cannot_be_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        seed(h, ".cache/pip/keep");
+        seed(h, ".cache/uv/data");
+        let opts = Options {
+            exclude: vec!["~/.cache/PIP/keep".into(), "~/.cache/uv".into()],
+            ..Default::default()
+        };
+        assert!(plan(h, opts).targets.is_empty());
+        for value in ["~/../foo", "/tmp", "~/", "~/*"] {
+            let bad = Options {
+                exclude: vec![value.into()],
+                ..Default::default()
+            };
+            assert!(Discovery::new(h, &Task::default(), &bad).is_err())
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            seed(h, "personal/_cacache/data");
+            symlink(h.join("personal"), h.join(".npm")).unwrap();
+            symlink(h.join("personal"), h.join(".cache/pnpm")).unwrap();
+            assert_eq!(plan(h, Options::default()).targets.len(), 2);
+        }
+    }
+
+    #[test]
+    fn changed_tree_or_replacement_aborts_before_any_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        let keep = seed(h, ".cache/pip/file");
+        let second = seed(h, ".cache/uv/sub/data");
+        let p = plan(h, Options::default());
+        fs::write(&second, b"different").unwrap();
+        assert_eq!(
+            simulate(&p, request(&p), &Task::default(), &mut |_| {}).unwrap_err(),
+            CHANGED
+        );
+        let p = plan(h, Options::default());
+        fs::rename(h.join(".cache/uv"), h.join("previous")).unwrap();
+        seed(h, ".cache/uv/sub/data");
+        assert_eq!(
+            simulate(&p, request(&p), &Task::default(), &mut |_| {}).unwrap_err(),
+            CHANGED
+        );
+        assert!(keep.is_file() && second.is_file() && !h.join("recovery").exists());
+    }
+
+    #[test]
+    fn plan_expires_rejects_forged_ids_and_requires_separate_prune_ack() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        seed(h, ".cache/pip/file");
+        let mut p = plan(h, Options::default());
+        let task = Task::default();
+        let mut req = request(&p);
+        req.scan_id = 1;
+        assert!(p.clean(req, &task, |_| {}).is_err());
+        let mut req = request(&p);
+        req.ids.push("not-scanned".into());
+        assert!(simulate(&p, req, &task, &mut |_| {}).is_err());
+        p.issued -= Duration::from_secs(901);
+        assert!(p.clean(request(&p), &task, |_| {}).is_err());
+        p.targets[0].public.method = "prune";
+        assert!(simulate(&p, request(&p), &task, &mut |_| {})
+            .unwrap_err()
+            .contains("单独确认"));
+    }
+
+    #[test]
+    fn deduplication_cancellation_and_recovery_preserve_unselected_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = dir.path();
+        seed(h, ".cache/pip/data");
+        let untouched = seed(h, ".cache/uv/data");
+        let p = plan(h, Options::default());
+        let task = Task::default();
+        let mut req = request(&p);
+        req.ids.push(req.ids[0].clone());
+        let r = simulate(&p, req, &task, &mut |v| {
+            assert_eq!(v.total, 2);
+            if v.current == 1 {
+                task.cancel()
+            }
+        })
+        .unwrap();
+        assert_eq!(r.items.len(), 1);
+        assert!(r.cancelled && untouched.exists());
+        assert_eq!(fs::read(h.join("recovery/pip/data")).unwrap(), b"testing");
+        assert!(!h.join(".cache/pip").exists());
     }
 }

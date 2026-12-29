@@ -19,7 +19,7 @@ cargo run --locked -p toolbox-desktop
 ## 使用
 
 - 在「管理插件」中调整顺序、固定到侧栏、启用或停用插件，并选择是否随 Toolbox 启动。取消固定后仍能通过首页卡片打开插件。
-- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量、Frameport 的相机状态、Codex 账号概览、本机体检的网络体检和缓存清理的缓存概览。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
+- 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量、Frameport 的相机状态、Codex 账号概览、本机体检的网络体检和垃圾清理的清理概览。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
 - 侧栏、管理插件列表和编辑中的小组件支持拖动排序。右键侧栏插件可取消固定或进入管理。按 `⌘ / Ctrl + 1–9` 按固定顺序打开插件，`⌘ / Ctrl + 0` 回首页。输入时和弹窗内不触发。
 - 在「更新中心」检查主程序、五个原生插件的更新，切换发布通道，设置后台下载，或回滚到上一版。详见[更新和签名](../updates/README.md)。
 - 侧栏下方的「任务中心」显示进行中的任务、后台服务和最近结束的记录。可在支持取消的任务旁直接操作。「运行诊断」显示页面缓存、插件状态和本次会话的 IPC 次数、失败数、平均耗时，支持复制脱敏摘要。
@@ -45,7 +45,7 @@ cargo run --locked -p toolbox-desktop
 | `crates/plugin-api` | PluginManifest、PluginRuntime、PluginStatus、StatusSignal |
 | `plugins/proxygo` | SSH、镜像源、Docker 配置、后台监控和小组件摘要 |
 | `plugins/health`、`web/plugins/health` | 本机网络体检、定时监测和报告，命令为 `health_action` 和 `health_overview` |
-| `plugins/cache`、`web/plugins/cache` | 缓存扫描和清理，命令为 `cache_scan`、`cache_clean`、`cache_cancel`，进度事件为 `cache:progress` |
+| `plugins/cache`、`web/plugins/cache` | 分类扫描、文件定位和清理，命令为 `cache_scan`、`cache_reveal`、`cache_clean`、`cache_cancel`，进度事件为 `cache:progress` |
 | `plugins/frameport` | Go 相机桥、钥匙串、图库和缓存、后台同步与传输队列 |
 | `web/plugins/frameport` | Vue 工作区、图库、预览、选片与相机状态小组件 |
 | `plugins/codex` | CLI 会话、私有登录库、本机进程、双文件状态、备份和恢复 |
@@ -73,5 +73,5 @@ Rust 回环测试需要允许监听本机临时端口。真实 Clash 联网测�
 
 ## 迁移边界
 
-- ProxyGo 的工作区和小组件已迁入 Vue。主机配置和恢复记录沿用原生后端，镜像库及环境模板沿用原有本地存储键。本机体检和缓存清理已拆为独立插件。
+- ProxyGo 的工作区和小组件已迁入 Vue。主机配置和恢复记录沿用原生后端，镜像库及环境模板沿用原有本地存储键。本机体检和垃圾清理已拆为独立插件。
 - Frameport 已作为 macOS 原生插件接入。Codex 账号管家已接入 macOS 和 Linux 构建，保留独立版的存储格式、写锁及校验流程。独立版命令行入口不随 Toolbox 分发。

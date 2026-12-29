@@ -14,7 +14,7 @@ test.beforeEach(async({page})=>{
           return {channel:args.channel,checked:args.refresh?Date.now()/1000:0,rows:[
             {id:'toolbox',name:'Toolbox',version:'0.1.0'},
             {id:'health',name:'本机体检',version:'0.1.0',target:'0.2.0',size:512000,notes:'修复调度'},
-            {id:'cache',name:'缓存清理',version:'0.1.0',target:'0.3.0',requires:'1.0.0'}
+            {id:'cache',name:'垃圾清理',version:'0.1.0',target:'0.3.0',requires:'1.0.0'}
           ]}
         }
         if(cmd==='host_apply_update')throw Error('插件任务仍在执行')

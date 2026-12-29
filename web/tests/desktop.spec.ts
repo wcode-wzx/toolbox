@@ -22,7 +22,7 @@ test.beforeEach(async ({ page }) => {
               {id:'frameport', name:'Frameport', description:'索尼 α6700 无线照片同步、选片与导入', version:'0.2.0', platforms:['macos'], entry:'frameport', available:true, enabled:true, started:false, background:true},
               {id:'codex', name:'Codex 账号管家', description:'多账号切换、工作区快照与恢复', version:'0.16.0', platforms:['macos','linux'], entry:'codex',available:true,enabled:true,started:false,background:false},
               {id:'health', name:'本机体检', description:'Clash/Mihomo 本机网络、DNS 和分流体检', version:'0.1.0', platforms:['macos','windows','linux'], entry:'health',available:true,enabled:true,started:false,background:true},
-              {id:'cache', name:'缓存清理', description:'扫描和清理本机开发工具缓存', version:'0.1.0', platforms:['macos','windows','linux'], entry:'cache',available:true,enabled:true,started:false,background:false}
+              {id:'cache', name:'垃圾清理', description:'清理缓存与构建产物，查找大文件', version:'0.1.0', platforms:['macos','windows','linux'], entry:'cache',available:true,enabled:true,started:false,background:false}
             ]
             case 'host_startup_settings': return {autostart:false,tray:true}
             case 'host_set_autostart': return {autostart:args.enabled,tray:true}
@@ -44,7 +44,7 @@ test('widgets stay above plugins and share their icons with cards and navigation
   const headings=page.locator('.dashboard > section > header h2')
   await expect(headings).toHaveText(['小组件', /^我的插件/])
   await page.getByRole('button',{name:'添加小组件'}).click()
-  for(const name of ['账号概览','缓存概览']){
+  for(const name of ['账号概览','清理概览']){
     await page.locator('dialog .line').filter({hasText:name}).getByRole('button',{name:'添加'}).click()
   }
   await page.getByRole('button',{name:'完成'}).click()
@@ -150,7 +150,7 @@ test('navigation rail shows names on hover and keyboard focus without opening to
   await page.setViewportSize({width:1024,height:640})
   const rail=page.getByRole('navigation',{name:'主导航'})
   const tip=page.getByRole('tooltip')
-  for(const name of ['Toolbox','首页','ProxyGo','Frameport','Codex 账号管家','本机体检','缓存清理','设置']){
+  for(const name of ['Toolbox','首页','ProxyGo','Frameport','Codex 账号管家','本机体检','垃圾清理','设置']){
     const icon=rail.locator('[aria-label="'+name+'"]')
     await icon.hover()
     await expect(tip).toHaveText(name)

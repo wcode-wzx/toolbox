@@ -8,8 +8,9 @@ export TOOLBOX_CHANNEL_DIR="$CARGO_TARGET_DIR/release-dist/updates/v1"
 dist="$CARGO_TARGET_DIR/release-dist"
 case "${1:-}" in
   all) components=(proxygo frameport codex health cache toolbox) ;;
+  cache+toolbox) components=(cache toolbox) ;;
   proxygo|frameport|codex|health|cache|toolbox) components=("$1") ;;
-  *) echo 'usage: build-release.sh all|toolbox|proxygo|frameport|codex|health|cache'; exit 2 ;;
+  *) echo 'usage: build-release.sh all|cache+toolbox|toolbox|proxygo|frameport|codex|health|cache'; exit 2 ;;
 esac
 [[ "$(uname -sm)" == "Darwin arm64" ]] || { echo 'Release target is macOS Apple Silicon'; exit 1; }
 : "${TOOLBOX_SIGNING_KEY_PATH:?Provide an external Minisign key file}"
@@ -48,7 +49,7 @@ for id in "${components[@]}"; do
       tag="v$version"
       minimum=0.1.0
       title="Toolbox"
-      notes='首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。'
+      notes='缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。'
       ;;
     *)
       version=$(awk -F '"' '/^version = / {print $2;exit}' "plugins/$id/Cargo.toml")
@@ -56,6 +57,7 @@ for id in "${components[@]}"; do
       title=$(plutil -extract name raw "registry/official/$id.json")
       test "$version" = "$(plutil -extract version raw "registry/official/$id.json")"
       minimum=${TOOLBOX_MIN_HOST:-1.0.0}
+      if [[ "$id" == cache ]]; then minimum=$(plutil -extract minHostVersion raw registry/official/cache.json); fi
       notes=$(plutil -extract description raw "registry/official/$id.json")
       ;;
   esac
@@ -69,7 +71,7 @@ for id in "${components[@]}"; do
   if [[ "$id" == toolbox ]]; then
     "$verifier" stable "$dist/updates" toolbox "$version" "$minimum" "$folder/$file" "$notes"
     ditto -c -k --keepParent "$app" "$folder/Toolbox-$version-macOS-arm64.zip"
-    intro="首次安装请下载 **Toolbox-$version-macOS-arm64.zip**，解压后将 Toolbox.app 移入应用程序目录。需要 macOS 13 或更高版本。以 .app.tar.gz 结尾的文件供应用内更新使用。已随附 ProxyGo、Frameport、Codex 账号管家、本机体检和缓存清理。文本去重可在插件商店安装。"
+    intro="首次安装请下载 **Toolbox-$version-macOS-arm64.zip**，解压后将 Toolbox.app 移入应用程序目录。需要 macOS 13 或更高版本。以 .app.tar.gz 结尾的文件供应用内更新使用。已随附 ProxyGo、Frameport、Codex 账号管家、本机体检和垃圾清理。文本去重可在插件商店安装。"
   else
     if [[ -n "${TOOLBOX_MACOS_IDENTITY:-}" ]]; then
       ditto -c -k --keepParent "$folder/$file" "$dist/$id-notary.zip"

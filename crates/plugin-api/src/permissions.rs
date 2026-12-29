@@ -13,8 +13,8 @@ pub fn description(id: &str) -> Option<&'static str> {
         "processes" => "检查和管理 Codex 进程",
         "local-network" => "访问本机代理和网络配置",
         "diagnostics" => "执行 DNS 和网络连通性检测",
-        "cache-cleanup" => "执行所选开发工具的缓存清理",
-        "filesystem" => "扫描和访问本机缓存目录",
+        "cache-cleanup" => "将确认的垃圾移入废纸篓，单独确认后清理容器构建缓存",
+        "filesystem" => "按限定范围扫描本机缓存、项目、安装包和大文件",
         _ => return None,
     })
 }
@@ -27,7 +27,7 @@ pub fn allows(manifest: &PluginManifest, command: &str) -> bool {
         return false;
     }
     let required: &[&str] = match (id, action) {
-        ("cache", "scan" | "cancel") => &["filesystem"],
+        ("cache", "scan" | "cancel" | "reveal") => &["filesystem"],
         ("cache", "clean") => &["filesystem", "cache-cleanup"],
         ("health", "action" | "overview") => &["local-network", "diagnostics"],
         ("codex", "action") => &["credentials", "workspace", "processes"],

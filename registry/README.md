@@ -4,7 +4,7 @@ Toolbox 主程序、官方插件代码和商店索引都在 [wcode-wzx/toolbox](
 
 ## 维护索引
 
-1. 在 `official/<id>.json` 或 `community/<owner>.<slug>.json` 修改一份清单，参考 [缓存清理](official/cache.json)。文件名必须和 ID 对应。
+1. 在 `official/<id>.json` 或 `community/<owner>.<slug>.json` 修改一份清单，参考 [垃圾清理](official/cache.json)。文件名必须和 ID 对应。
 2. 从项目根目录运行以下命令，生成按 ID 排序的 [registry.json](registry.json)，并验证聚合结果。把清单和索引一起提交。
 
 ```sh

@@ -1,5 +1,7 @@
 //! Local cache discovery and cleanup as an independent Toolbox plugin.
 mod cache_cleanup;
+mod discovery;
+mod safety;
 mod task;
 
 use plugin_api::{PluginManifest, PluginRuntime, PluginStatus};
@@ -32,12 +34,12 @@ impl Drop for Work {
 impl CacheRuntime {
     // Reserve the slot until the blocking worker exits, even if the WebView disappears.
     fn begin(&self) -> Result<Work, String> {
-        let mut state = self.0.lock().map_err(|_| "缓存清理状态不可用")?;
+        let mut state = self.0.lock().map_err(|_| "垃圾清理状态不可用")?;
         if !state.active {
-            return Err("缓存清理已停用".into());
+            return Err("垃圾清理已停用".into());
         }
         if state.task.is_some() {
-            return Err("缓存任务正在执行，请稍候".into());
+            return Err("清理任务正在执行，请稍候".into());
         }
         let task = Arc::new(Task::default());
         state.task = Some(task.clone());
@@ -56,12 +58,12 @@ pub fn manifest() -> PluginManifest {
 
 impl PluginRuntime for CacheRuntime {
     fn start(&mut self) -> Result<(), String> {
-        self.0.lock().map_err(|_| "缓存清理状态不可用")?.active = true;
+        self.0.lock().map_err(|_| "垃圾清理状态不可用")?.active = true;
         Ok(())
     }
     fn status(&self) -> PluginStatus {
         if self.0.lock().is_ok_and(|s| s.task.is_some()) {
-            PluginStatus::Busy("缓存任务执行中".into())
+            PluginStatus::Busy("清理任务执行中".into())
         } else {
             PluginStatus::Idle
         }
@@ -70,11 +72,11 @@ impl PluginRuntime for CacheRuntime {
         if self
             .0
             .lock()
-            .map_err(|_| "缓存清理状态不可用")?
+            .map_err(|_| "垃圾清理状态不可用")?
             .task
             .is_some()
         {
-            return Err("缓存任务执行中，请先取消或等待完成".into());
+            return Err("清理任务执行中，请先取消或等待完成".into());
         }
         Ok(())
     }
@@ -97,10 +99,16 @@ impl native_runtime::Worker for CacheRuntime {
     ) -> Result<Option<native_runtime::Job>, String> {
         match command {
             "cache_scan" => {
+                let options = match args.get("options") {
+                    Some(value) => {
+                        serde_json::from_value(value.clone()).map_err(|_| "扫描范围无效")?
+                    }
+                    None => discovery::Options::default(),
+                };
                 let work = self.begin()?;
                 Ok(Some(Box::new(move || {
-                    let (scan, plan) = cache_cleanup::scan(&work.task)?;
-                    let mut state = work.runtime.0.lock().map_err(|_| "缓存清理状态不可用")?;
+                    let (scan, plan) = cache_cleanup::scan(&work.task, options)?;
+                    let mut state = work.runtime.0.lock().map_err(|_| "垃圾清理状态不可用")?;
                     work.task.check()?;
                     state.plan = Some(plan);
                     Ok(serde_json::json!(scan))
@@ -110,7 +118,7 @@ impl native_runtime::Worker for CacheRuntime {
                 let request: cache_cleanup::CacheCleanRequest =
                     serde_json::from_value(args["request"].clone()).map_err(|_| "清理参数无效")?;
                 if request.ids.is_empty() {
-                    return Err("请先选择缓存项目".into());
+                    return Err("请先选择清理项目".into());
                 }
                 let work = self.begin()?;
                 Ok(Some(Box::new(move || {
@@ -122,10 +130,21 @@ impl native_runtime::Worker for CacheRuntime {
             _ => Ok(None),
         }
     }
-    fn call(&self, command: &str, _args: serde_json::Value) -> Result<serde_json::Value, String> {
+    fn call(&self, command: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
         match command {
+            "cache_reveal" => {
+                let id = args["id"].as_str().ok_or("无效的项目")?;
+                let scan_id = args["scan_id"].as_u64().ok_or("扫描记录已失效")?;
+                let state = self.0.lock().map_err(|_| "清理状态不可用")?;
+                state
+                    .plan
+                    .as_ref()
+                    .ok_or("请重新扫描")?
+                    .reveal(scan_id, id)?;
+                Ok(serde_json::Value::Null)
+            }
             "cache_cancel" => {
-                let state = self.0.lock().map_err(|_| "缓存清理状态不可用")?;
+                let state = self.0.lock().map_err(|_| "垃圾清理状态不可用")?;
                 state
                     .task
                     .as_ref()
@@ -133,7 +152,7 @@ impl native_runtime::Worker for CacheRuntime {
                     .cancel();
                 Ok(serde_json::Value::Null)
             }
-            _ => Err("未知缓存命令".into()),
+            _ => Err("未知清理命令".into()),
         }
     }
 }
