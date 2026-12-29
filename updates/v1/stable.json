@@ -1,7 +1,7 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 8,
+    "revision": 10,
     "artifacts": [
       {
         "id": "proxygo",
@@ -53,16 +53,30 @@
       },
       {
         "id": "cache",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "target": "macos-aarch64",
         "api": 1,
-        "minHost": "1.0.0",
-        "name": "cache-1.0.0-macos-aarch64",
-        "size": 933600,
-        "sha256": "3a5e146badb13b59cb575901aaaecbadf90638a3cb709efb2219a07a52c3683b",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL08wSGJpajFQMktxaUVaTzZUWFkxak9nVE43R0tQbVRudlJmL2Q5S21ZUHUvU2p4QTNKZHY2V0twMkxDZDZhNWM3d05ieGFIUzN6dE8rYXVFTjJLM0FrPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6Y2FjaGUJdGFyZ2V0Om1hY29zLWFhcmNoNjQKQ1NDblk0bmxBU3BFYkszT2NmOERUMkI1dkYzKzF3SithTnVhQ3V6TWdsWHNPQlVNcDNobTc1ZThQb3VRSFR6Y2FOZHAxWm9pS3FtUVU4a1I1ZitFQnc9PQo=",
-        "notes": "扫描和清理本机开发工具缓存"
+        "minHost": "1.0.2",
+        "name": "cache-1.1.0-macos-aarch64",
+        "size": 1024000,
+        "sha256": "673c3cc06435c621d3260b6d43cfd655464b19aee83a32fb73b6755557b4840c",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0IycEZVRGpFT0J5YWhxVTRmSEsrUTl4SlU1bU1PcHV0QkY3cUZFSGNWbDJ3VDViVk5kUVY4d2Z5dmtOVFh2SExvUmxCRXVha3BmQWcvTForRVpKQWdNPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjAJaWQ6Y2FjaGUJdGFyZ2V0Om1hY29zLWFhcmNoNjQKUExXUjdFM3gvb3RNYS9FWkVIb1N3YktxZDl3dk41SjhXc3hRL2kvYVZCdEtCNTdkbG9FK2VGcWhqT0FJek1laWQ3ZEZvYkhtOTVCM2l1SkJlQk1LREE9PQo=",
+        "notes": "清理缓存与构建产物，查找大文件"
       },
+      {
+        "id": "toolbox",
+        "version": "1.0.2",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.0.2-macos-aarch64.app.tar.gz",
+        "size": 14190856,
+        "sha256": "a6ee000abc8c04b53e38e9037cba31fa1a4de453d5df6a027be252cbd06ddec5",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0p3SmgwYzl1U2QzNmViVFpPM3hQMVVhMUNuZXdUMEhKb0xOZmZkbTZzWnI3MjNzVmx2b2ViTjJ4Q0xuK1EwdWkzSERRMTJuZEpmbk9uQzhrN2FWZEE4PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjIJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAppWGdZa0Z0NXNqNUVpL2diNCt2MFVKQ29BZkJZRUJDMEpiMVJ5dVRHMlAvVU9VM0xxRXgzVGZ4UExjQXdBK1FXRjIyWE1QbThMbmlsVS9kRVJXRmhDZz09Cg==",
+        "notes": "缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.0.1",
@@ -75,21 +89,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05Pem0ybVlOcWZ4aUNzZEdHc1M1OEdiQkJ5YUFsSmNTMkVsSG0zRVYrUmFaYTV5QU9xblBwSDdJUDEzTDhZWXVVMU1hQXZDNVlEdzFaMEZrN3NtWFFZPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAordW9SQ1hBOFZGZmRqT0xrcnAvMDNYQ0NPMTVMOURIblpsZk9KcDBrTUVuM0N0dXplakF2WGxNRXViRDNZSjFVZm4xclhqM21MbTNMb25EM3NqSUhBdz09Cg==",
         "notes": "首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.0.0",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.0.0-macos-aarch64.app.tar.gz",
-        "size": 14139438,
-        "sha256": "2255bd69592ed06edf37d587be8aec5f7f0b57b893b4970ffbaf73076acc645c",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JKWkNieU9NM3V1cDlrckRnbmM0UUhWRTJ1Rnp4bHE3dXhaTEVvRk9UL3FrellrTEpVWXpGUURjWFVFV0xoRkh0WkFPVkJXQUdJOE91RUJZYWI2MlFVPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAprQXh4Snp3S0UyYXlkakJQb2RFZlZmVVEwalM0eXNRY2VhUHB2ZkJZZitFM3F3VDcrd1JXeUtLandvdDl6cFJwdGdSclErVThnaGFWMFR0VFp4cnpEZz09Cg==",
-        "notes": "五个原生插件按需启动，支持签名更新、批量安装和逐项回滚。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0VwQmdJSkkxN2RWZWRSSm9JbkMvVnBxOHovTUVsN3RreUR5T3VLcGorNW1sdFUvUUxFd1M0OUEwUzhMYmpUZ3Q0bERhcUlHblMwOC9zZExnaFZkbFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKY0lsRkxuek5Wa3h2ZHRSWGtNY0E5K1FWc3U2eU9GQW5uT0FpaU9GdHUrOXBRVUR4VnFkenRyUU1WVkFLVkQ4QlFQLzczeUZ2ejlyQkRPRTlWMnNyRGc9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0ZMR0YxMXowM1ZjSGMvNEJJVWk1ZFRpend5T2t2RGFMZDU2dkVIRWtBN2pOcnNsLzF1ZDlUZzNGbFBxaVE3NkNhSXhVeUFMUlVxelRIM2tJRU5YcWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKdVJtMkZBOUV0Mnc2QXNFRm9oNlhsd1NZd1hGSnhvcGxUdkRlT2pxOEQwblhjSUdpTnpNRkhreHY5bndGYzFiT1B4aFpCUnppRDBuM3dnQlhxbFpkRFE9PQo="
 }

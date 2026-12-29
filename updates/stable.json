@@ -1,8 +1,22 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 3,
+    "revision": 4,
     "artifacts": [
+      {
+        "id": "toolbox",
+        "version": "1.0.2",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.0.2-macos-aarch64.app.tar.gz",
+        "size": 14190856,
+        "sha256": "a6ee000abc8c04b53e38e9037cba31fa1a4de453d5df6a027be252cbd06ddec5",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JOTzFUSUhITFIrazlpU0M0bVVRcERrNUF0M3NndmxHSURHY05sZnFUVWpEWnExWHNUaXRLeHRDeXJvempKYlZKaUVwZ242Vmx0ZGlMeWVWRVhNckF3PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjIJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApMZ0ZDeUxadHpHczlSMEtIQkhJYWVRWU1WL1oyVzdFUitmUEFpYkVLL1dHV0dLWFZIRVVCTUN4TjAwcnVWMVljbThva1ZSVFJKSnFNWXN2czE1eHhCdz09Cg==",
+        "notes": "缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.0.1",
@@ -15,21 +29,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05BbFFnczhEYUpDc0dmRks3TmE1OVNLTExzamxzaDhpdjNQOGo0WWhmMWYzMmFsTXN5ZUd0SUgyZU5wY2ZWbWwxNmR2LzhTZnJ5a3c5clhpSlgvSHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApKdlIwd3ZQTmZkQVRtRWFjMFNyQ0pwTU0zWWR1VTgrdXJIL2ZFanVFcDlLNWU3NW95cUxRemVsLzY3Q0V1TmQ0YW0wRUNVTlJSZG52WGlETjlNek9DZz09Cg==",
         "notes": "首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.0.0",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.0.0-macos-aarch64.app.tar.gz",
-        "size": 14139438,
-        "sha256": "2255bd69592ed06edf37d587be8aec5f7f0b57b893b4970ffbaf73076acc645c",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JxTURYTmk1aThKK2VlUTQxN0lucS84ZU1kRmoyZFgvZVhGTzQxWi92RzRpVVBuTmh4aVJISjRXbU5IcnBiSG5HTlg0SnN5QmVvR3pwdms5NFBsUUFJPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApZWWRsYWQ3WU1MVTd1WHRFU2c5ekkzT2ZSZWFsUFVYRjd3VGMxem9pUFJucVhzLzZ0VjJRdWd5UU5nbSs0eHFmdnl3SElyVmUzdUFmYUM0cXlRbS9BQT09Cg==",
-        "notes": "五个原生插件按需启动，支持签名更新、批量安装和逐项回滚。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL09BOFZvRU84TWlwdzJtdjhGSWkwQ0tVc2tvSmJ2Y0wya0JWZEp0RUtvd3Q3UFNoSGNINjZoWWE0WmZnMXV0UEFoV1ovREZub2NiVk90TkhvVGJzeHdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKYnpMcCtYQVVvWUs0TXdtUkpyNFlUZmlubW9WNk90NlV4V0JPeTdzaGx1OFQ2b0ZIbVFxNFcrZFc1dWtUUWdSSUQ5MkNhU0xTOGhwRklUaTZxbnZJQUE9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0l1blJYbkVncTVJNEVKMDJLeWdlSGtuRzhmU2FzU0pKLzFTbGw5Zzhya3puUk94UWhHRWFpMSt6OCtiMWttVmNOc0hVRTRCZWNqaWVHcy9jai9UY2drPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKdWJLemtjR3hjY0dtWmdPMmMvUEp2TGRhQmY0dXRyNVQzY3ByTzVVL0JuUFlLTUhnQWJLS3k0bmsxc0dFTmZ6VU14UE1nSG9hSlUxTnl2L3FKT05XQ2c9PQo="
 }
