@@ -48,7 +48,7 @@ for id in "${components[@]}"; do
       tag="v$version"
       minimum=0.1.0
       title="Toolbox"
-      notes='五个原生插件按需启动，支持签名更新、批量安装和逐项回滚。'
+      notes='首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。'
       ;;
     *)
       version=$(awk -F '"' '/^version = / {print $2;exit}' "plugins/$id/Cargo.toml")
