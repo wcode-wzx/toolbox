@@ -34,7 +34,7 @@ fn safe_name(s: &str) -> bool {
         && !s.chars().any(char::is_control)
         && supported(s)
 }
-fn directory(path: &Path) -> Result<()> {
+pub(super) fn directory(path: &Path) -> Result<()> {
     fs::create_dir_all(path)?;
     if !fs::symlink_metadata(path)?.is_dir() {
         return Err("照片目录不可使用符号链接".into());
@@ -215,21 +215,9 @@ pub fn camera_preview(data: &str, large: bool) -> Result<String> {
     fs::write(&path, STANDARD.decode(data)?)?;
     preview(&path, large)
 }
-pub fn open(root: &Path, ids: Option<Vec<String>>) -> Result<()> {
-    let mut cmd = Command::new("/usr/bin/open");
-    if let Some(files) = ids {
-        if files.is_empty() {
-            return Err("请先选择照片".into());
-        }
-        cmd.args(["-b", "com.xiangtian.pixcakepc"]);
-        for id in files {
-            cmd.arg(local(root, &id)?);
-        }
-    } else {
-        directory(root)?;
-        cmd.arg(root);
-    }
-    let output = cmd.output()?;
+pub fn reveal(root: &Path) -> Result<()> {
+    directory(root)?;
+    let output = Command::new("/usr/bin/open").arg(root).output()?;
     if !output.status.success() {
         return Err(format!(
             "macOS 打开失败，{}",

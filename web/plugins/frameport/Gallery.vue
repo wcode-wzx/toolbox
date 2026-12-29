@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {useSleeping} from '../../src/activity'
 const sleeping = useSleeping()
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, watch} from 'vue'
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch} from 'vue'
 import {Check, Heart, Star, CircleX, Search, FolderOpen, RefreshCw, ZoomIn, Grid2X2, Image, Download, Send, Trash2, Shield, Keyboard, X, Images} from 'lucide-vue-next'
 import {action, bytes} from './api'
-import {formats, identity, reviewKey, transferFiles, type Mark, type Picture, type Photo} from './photos'
+import {formats, identity, reviewKey, transferFiles, type Mark, type Picture} from './photos'
 import type {Session} from './session'
+import ConfirmDialog from '../../src/ConfirmDialog.vue'
 import Preview from './Preview.vue'
 
 const {c}=defineProps<{c:Session}>()
@@ -60,8 +61,9 @@ const strip=computed(()=>matches.value.slice(Math.max(0,position.value-5),positi
 const targets=computed(()=>preview.value && !selected.value.length ? [preview.value] : selected.value)
 const count=computed(()=>transferFiles(targets.value,output.value).length)
 const likeCount=computed(()=>transferFiles(likes.value,output.value).length)
-const confirm=ref<HTMLDialogElement>(), shortcuts=ref<HTMLDialogElement>()
-const deleting=ref<Photo[]>([])
+const shortcuts=ref<HTMLDialogElement>()
+const deleting=shallowRef<Picture[]>([])
+const deleteFiles=computed(()=>transferFiles(deleting.value))
 const locked=computed(()=>!!c.busy || c.transferring)
 let anchor=''
 function toggle(p:Picture,range=false) {
@@ -86,16 +88,30 @@ function enqueue(send:boolean, favorites=false) {
   const ids=transferFiles(favorites ? likes.value : targets.value,output.value).map(f=>f.id)
   if (!ids.length) return
   current.value=''
-  c.command('enqueue',{ids,local:c.local,send})
+  c.enqueue(ids,send)
 }
+// Download filters never limit a camera deletion. Sony removes the whole group.
+const hiddenCount=computed(()=>selected.value.length ? selected.value.length-matches.value.filter(chosen).length : 0)
+const deleteTargets=computed(()=>preview.value ? [preview.value] : selected.value)
+const deleteBlock=computed(()=>{
+  if (!c.info?.canDelete) return '机身不支持无线删除'
+  if (!preview.value && hiddenCount.value) return '请取消选择或清除筛选后再删除'
+  if (deleteTargets.value.some(p=>p.protected)) return '包含受保护照片'
+  return ''
+})
+const cannotDelete=computed(()=>c.local || !c.active || locked.value || !!c.status?.busy ||
+  !!deleteBlock.value || !deleteTargets.value.length)
 function askDelete() {
-  deleting.value=transferFiles(selected.value)
-  confirm.value?.showModal()
+  if (!cannotDelete.value) deleting.value=deleteTargets.value
 }
-const protectedFiles=computed(()=>transferFiles(selected.value).some(f=>f.protected))
+// Dismiss a stale confirmation on refresh, camera change or workspace switch.
+watch([deleteTargets,()=>c.info?.source,()=>c.active],()=>{deleting.value=[]})
 function remove() {
-  confirm.value?.close()
-  c.command('delete',{confirmed:true,ids:deleting.value.map(f=>f.id)})
+  if (cannotDelete.value || deleting.value!==deleteTargets.value) return
+  const ids=deleteFiles.value.map(f=>f.id)
+  deleting.value=[]
+  current.value=''
+  c.command('delete',{confirmed:true,ids})
 }
 
 // Virtual rows keep DOM size bounded. Load thumbnails serially so card I/O can
@@ -228,27 +244,31 @@ watch(preview,(p,old)=>{
     <footer class="fp-tray">
       <div class="tools">
         <button @click="selectAll" :disabled="!matches.length">全选已加载</button>
-        <button v-if="selected.length" @click="c.selection.clear()">清空</button>
-        <span>已选 {{selected.length}} 张<span v-if="selected.length"> · {{files.length}} 个文件 · {{bytes(files.reduce((s,f)=>s+f.size,0))}}</span></span>
+        <button v-if="selected.length" @click="c.selection.clear()">取消选择</button>
+        <span>已选 {{selected.length}} 张<span v-if="selected.length"> · 传输 {{files.length}} 个文件 · {{bytes(files.reduce((s,f)=>s+f.size,0))}}</span></span>
       </div>
       <div class="tools">
-        <button v-if="!c.local" class="error" :title="!c.info?.canDelete?'机身不支持无线删除':protectedFiles?'包含受保护照片':'删除相机照片'"
-          :disabled="locked || !selected.length || !c.info?.canDelete || protectedFiles" @click="askDelete"><Trash2/></button>
+        <button v-if="!c.local" class="error" :title="deleteBlock || '删除相机照片'"
+          :disabled="cannotDelete || !!preview" @click="askDelete"><Trash2/>删除所选</button>
         <select v-model="output" aria-label="传输格式"><option value="">全部文件</option><option v-for="f in formats" :value="f" :key="f">仅 {{f}}</option></select>
         <button class="outline" v-if="!c.local" :disabled="locked || !files.length" @click="enqueue(false)"><Download/>下载</button>
         <button class="primary" :disabled="locked || !files.length" @click="enqueue(true)"><Send/>导入像素蛋糕</button>
       </div>
+      <p v-if="!c.local && hiddenCount" class="fp-hidden-selection">有 {{hiddenCount}} 张已选照片不在当前筛选结果中。请取消选择或清除筛选后再删除。</p>
     </footer>
-    <dialog ref="confirm"><h3>从相机永久删除 {{deleting.length}} 个文件？</h3>
-      <p>将删除所选照片的全部关联文件，包含未选为传输格式的原片。此操作无法撤销。</p>
-      <ul><li v-for="f in deleting" :key="f.id">{{f.name}} · {{f.taken}}</li></ul>
-      <div class="actions"><button @click="confirm?.close()">取消</button><button class="danger" :disabled="locked" @click="remove">确认永久删除</button></div>
-    </dialog>
+    <ConfirmDialog :open="!!deleting.length" :title="'从相机永久删除 '+deleting.length+' 张照片？'"
+      action="确认永久删除" danger :disabled="cannotDelete" @cancel="deleting=[]" @confirm="remove">
+      <p>共 {{deleteFiles.length}} 个文件 · {{bytes(deleteFiles.reduce((sum,f)=>sum+f.size,0))}}。不会删除 Mac 上的副本。</p>
+      <p v-if="deleteFiles.length>deleting.length" class="error">RAW 和配对照片会一起删除，不受传输格式限制。</p>
+      <ul><li v-for="f in deleteFiles" :key="f.id">{{f.name}} · {{bytes(f.size)}} · {{f.taken}}</li></ul>
+      <p>请确认已备份。此操作无法撤销。</p>
+    </ConfirmDialog>
     <dialog ref="shortcuts"><header><h2>选片快捷键</h2><button @click="shortcuts?.close()"><X/></button></header>
       <div v-for="(v,k) in {'空格 / Esc':'切换预览 / 退出','← / → / F':'切换照片 / 全屏','P / X':'喜欢 / 废片（再次按下取消）','1 – 5 / 0':'评分 / 清除评分','Shift + 单击':'连续选择','⌘ A':'全选已加载的筛选结果','⌘ Enter':'导入所选或当前预览','⌘ Shift Enter':'导入筛选结果中喜欢的照片'}" :key="k" class="line"><strong>{{k}}</strong>{{v}}</div>
     </dialog>
     <Preview v-if="preview" :photo="preview" :c="c" :next="matches[position+1]" :position="position" :total="matches.length"
       :mark="mark(preview)" :selected="chosen(preview)" :count="count" :likes="likeCount" :thumb="thumb(preview)"
+      :cannot-delete="cannotDelete" :delete-block="deleteBlock" @request-delete="askDelete"
       @close="current=''" @move="show(matches[position+$event])" @rate="rate(preview,$event)" @toggle="toggle(preview)" @transfer="enqueue">
       <button v-for="f in strip" :key="f.id" :aria-pressed="preview.id===f.id" :aria-label="f.name" @click="show(f)">
         <img v-if="thumb(f)" :src="thumb(f)" alt=""><Image v-else/>

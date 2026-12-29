@@ -16,6 +16,7 @@ export interface Job {
   local:boolean; send:boolean; total:number; completed:number; current:string; phase:keyof typeof phases; error:string
 }
 export interface Status {
+  pixcake?:{live:boolean; project:string; sent:number; error:string}
   info:CameraInfo|null; demo:boolean; auto:boolean; revision:number; last:string; error:string
   busy:boolean; browsing:boolean; job:Job|null
 }

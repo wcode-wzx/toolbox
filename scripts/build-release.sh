@@ -8,9 +8,9 @@ export TOOLBOX_CHANNEL_DIR="$CARGO_TARGET_DIR/release-dist/updates/v1"
 dist="$CARGO_TARGET_DIR/release-dist"
 case "${1:-}" in
   all) components=(proxygo frameport codex health cache toolbox) ;;
-  cache+toolbox) components=(cache toolbox) ;;
+  cache+toolbox|frameport+toolbox) components=("${1%+toolbox}" toolbox) ;;
   proxygo|frameport|codex|health|cache|toolbox) components=("$1") ;;
-  *) echo 'usage: build-release.sh all|cache+toolbox|toolbox|proxygo|frameport|codex|health|cache'; exit 2 ;;
+  *) echo 'usage: build-release.sh all|cache+toolbox|frameport+toolbox|toolbox|proxygo|frameport|codex|health|cache'; exit 2 ;;
 esac
 [[ "$(uname -sm)" == "Darwin arm64" ]] || { echo 'Release target is macOS Apple Silicon'; exit 1; }
 : "${TOOLBOX_SIGNING_KEY_PATH:?Provide an external Minisign key file}"
@@ -49,7 +49,7 @@ for id in "${components[@]}"; do
       tag="v$version"
       minimum=0.1.0
       title="Toolbox"
-      notes='缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。'
+      notes='内置 Frameport 1.1.0，新增像素蛋糕实时联动和首次导入项目命名，保留手动导入。相机图库支持批量删除和预览单张删除，确认前显示全部关联文件。'
       ;;
     *)
       version=$(awk -F '"' '/^version = / {print $2;exit}' "plugins/$id/Cargo.toml")
@@ -57,8 +57,13 @@ for id in "${components[@]}"; do
       title=$(plutil -extract name raw "registry/official/$id.json")
       test "$version" = "$(plutil -extract version raw "registry/official/$id.json")"
       minimum=${TOOLBOX_MIN_HOST:-1.0.0}
-      if [[ "$id" == cache ]]; then minimum=$(plutil -extract minHostVersion raw registry/official/cache.json); fi
+      if [[ "$id" == cache || "$id" == frameport ]]; then
+        minimum=$(plutil -extract minHostVersion raw "registry/official/$id.json")
+      fi
       notes=$(plutil -extract description raw "registry/official/$id.json")
+      if [[ "$id" == frameport ]]; then
+        notes='像素蛋糕实时联动默认关闭，首次导入时可为项目命名，后续可手动追加。支持在预览中删除当前照片，受保护或被筛选隐藏的已选照片会阻止批量删除。'
+      fi
       ;;
   esac
   echo "$id $tag" >> "$dist/releases"
@@ -79,6 +84,11 @@ for id in "${components[@]}"; do
       test "$(plutil -extract status raw "$dist/$id-notary.json")" = Accepted
     fi
     intro="本包由 Toolbox 更新中心自动校验和安装。需要 Toolbox $minimum 或更新版本。首次安装请下载 [Toolbox 主程序](https://github.com/wcode-wzx/toolbox/releases/latest)。"
+  fi
+  if [[ "$id" == toolbox || "$id" == frameport ]]; then
+    intro="$intro
+
+新建项目时请先回到像素蛋糕首页，随后保持目标项目的精修页打开。导入可能使像素蛋糕切到前台。相机删除无法撤销，配对的 RAW 与 JPEG 或 HEIF 会一起删除，请先备份。"
   fi
   printf '%s %s\n' "$title" "$version" > "$dist/$tag.title"
   printf '%s\n\n%s\n\n%s\n' "$notes" "$intro" "$(cat "$dist/signing")" > "$dist/$tag.md"

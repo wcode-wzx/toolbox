@@ -9,7 +9,8 @@ async function fixture(page:Page, legacy=false) {
     .trim().split('\n').slice(1).map(line=>'data:image/jpeg;base64,'+JSON.parse(line).data) : []
   await page.addInitScript(({images,legacy})=>{
     const calls:any[]=[]
-    const state:any={info:null,demo:false,auto:false,revision:0,job:null,error:'',browsing:false}
+    const emptyLink=()=>({live:false,project:'',sent:0,error:''})
+    const state:any={info:null,demo:false,auto:false,revision:0,job:null,error:'',browsing:false,pixcake:emptyLink()}
     const rows:any[]=Array.from({length:8},(_,i)=>({
       id:String(i),name:'DSC000'+i+'.JPG',size:2500000,taken:'2026-12-28 12:05:0'+i,group:i+1,
     }))
@@ -25,10 +26,22 @@ async function fixture(page:Page, legacy=false) {
           state.info={model:'α6700 · 演示',firmware:'模拟数据',dual:true,canDelete:!legacy,legacy}
           state.auto=state.demo=true
           return state.info
-        case 'sync': state.auto=data.enabled; return state.auto
+        case 'sync':
+          state.auto=data.enabled
+          if(!state.auto)state.pixcake.live=false
+          return state.auto
+        case 'pixcakeLive':
+          state.pixcake=data.enabled?{...state.pixcake,live:true,project:data.project}:emptyLink()
+          return
+        case 'simulate':
+          state.revision++
+          if(state.pixcake.live)state.pixcake.sent++
+          return
         case 'status': return structuredClone(state)
         case 'library': return []
-        case 'list': state.browsing=legacy; return legacy?{items:rows.slice(0,4),remaining:5,total:9}:rows.slice()
+        case 'list':
+          state.browsing=legacy
+          return legacy?{items:rows.slice(0,4),remaining:5,total:9}:rows.map(f=>({...f,protected:f.id===(window as any).protectedId}))
         case 'more': return {items:rows.slice(4),remaining:0,total:9}
         case 'resume':
           if((window as any).failResume)throw Error('模拟恢复失败')
@@ -53,6 +66,69 @@ async function fixture(page:Page, legacy=false) {
 }
 const calls=(page:Page)=>page.evaluate(()=>(window as any).calls)
 const click=(page:Page,name:string)=>page.getByRole('button',{name,exact:true}).click()
+test('PixCake naming is required once, live forwarding is opt-in and independent of sync',async({page},info)=>{
+  await page.setViewportSize({width:1024,height:640})
+  await fixture(page)
+  await click(page,'体验演示相机')
+  const link=page.getByRole('switch',{name:'联动像素蛋糕'})
+  const sync=page.getByRole('switch',{name:'自动同步'})
+  await expect(link).not.toBeChecked()
+  await sync.click()
+  await expect(link).toBeDisabled()
+  await sync.click()
+  await link.click()
+  const field=page.getByRole('textbox',{name:'项目名称'})
+  await expect(field).toBeFocused()
+  await expect(page.getByRole('button',{name:'开启联动'})).toBeDisabled()
+  await field.fill('../wrong')
+  await expect(page.getByRole('button',{name:'开启联动'})).toBeDisabled()
+  await click(page,'取消')
+  expect((await calls(page)).some((x:any)=>x.op==='pixcakeLive')).toBeFalsy()
+  await link.click()
+  await field.fill('  影棚 01  ')
+  await page.screenshot({path:info.outputPath('project.png')})
+  await field.press('Enter')
+  await expect(link).toBeChecked()
+  await click(page,'模拟拍一张')
+  await click(page,'模拟拍一张')
+  await expect(page.getByText('已发送 2 个文件')).toBeVisible()
+  await expect(page.locator('.fp-project strong')).toHaveText('影棚 01')
+  await page.screenshot({path:info.outputPath('live.png')})
+  await link.click()
+  await expect(link).not.toBeChecked()
+  await expect(sync).toBeChecked()
+  await expect(page.locator('.fp-project')).toHaveCount(0)
+  expect((await calls(page)).filter((x:any)=>x.op==='pixcakeLive').map((x:any)=>x.data))
+    .toEqual([{enabled:true,project:'影棚 01'},{enabled:false}])
+})
+test('manual import prompts before enqueue, cancel sends nothing and does not enable live',async({page})=>{
+  await fixture(page)
+  await click(page,'体验演示相机')
+  await page.locator('.fp-photo').first().click()
+  await click(page,'导入像素蛋糕')
+  await page.keyboard.press('Escape')
+  expect((await calls(page)).some((x:any)=>x.op==='enqueue')).toBeFalsy()
+  await click(page,'导入像素蛋糕')
+  await page.getByLabel('项目名称').fill('手动选片')
+  await click(page,'确认导入')
+  await expect(page.getByText('正在传输')).toBeVisible()
+  expect((await calls(page)).find((x:any)=>x.op==='enqueue').data)
+    .toEqual({ids:['7','raw'],local:false,send:true,project:'手动选片'})
+  await expect(page.getByRole('switch',{name:'联动像素蛋糕'})).not.toBeChecked()
+})
+test('manual preview appends to a linked project without another prompt',async({page})=>{
+  await fixture(page)
+  await click(page,'体验演示相机')
+  await page.getByRole('switch',{name:'联动像素蛋糕'}).click()
+  await page.getByLabel('项目名称').fill('单次命名')
+  await click(page,'开启联动')
+  await click(page,'模拟拍一张')
+  await click(page,'预览 DSC0006.JPG')
+  await click(page,'导入像素蛋糕 (1)')
+  await expect(page.getByText('正在传输')).toBeVisible()
+  expect((await calls(page)).find((x:any)=>x.op==='enqueue').data)
+    .toEqual({ids:['6'],local:false,send:true})
+})
 test('preview, ratings, selection, queue and widget',async({page},testInfo)=>{
   await fixture(page)
   await page.screenshot({path:testInfo.outputPath('connect.png')})
@@ -104,12 +180,86 @@ test('paired delete confirmation includes both parts, narrow and dark',async({pa
   expect(await page.locator('.fp-gallery').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBeTruthy()
   await page.getByTitle('删除相机照片').click()
   await expect(page.locator('dialog[open] li')).toHaveCount(2)
+  await expect(page.locator('dialog[open]')).toContainText('共 2 个文件')
+  await expect(page.locator('dialog[open]')).toContainText('RAW 和配对照片会一起删除')
+  await expect(page.locator('dialog[open]')).toContainText('DSC0007.ARW')
+  await expect(page.locator('dialog[open]')).toContainText('DSC0007.JPG')
+  await expect(page.getByRole('button',{name:'取消',exact:true})).toBeFocused()
+  await page.screenshot({path:testInfo.outputPath('confirm-dark.png')})
   await click(page,'取消')
   expect((await calls(page)).some((x:any)=>x.op==='delete')).toBeFalsy()
   await page.getByTitle('删除相机照片').click()
   await click(page,'确认永久删除')
   await expect(page.locator('.fp-photo')).toHaveCount(7)
   expect((await calls(page)).find((x:any)=>x.op==='delete').data).toEqual({ids:['7','raw'],confirmed:true})
+})
+test('preview deletes only the displayed photo and Escape only cancels',async({page},info)=>{
+  await page.setViewportSize({width:1024,height:640})
+  await fixture(page)
+  await click(page,'体验演示相机')
+  await page.locator('.fp-photo').first().click()
+  await click(page,'预览 DSC0006.JPG')
+  await expect(page.getByText('960 × 640')).toBeVisible()
+  await page.screenshot({path:info.outputPath('single.png')})
+  await click(page,'删除当前照片')
+  const dialog=page.locator('dialog[open]')
+  await expect(dialog.locator('li')).toHaveCount(1)
+  await expect(dialog).toContainText('DSC0006.JPG')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.locator('.fp-preview')).toBeVisible()
+  expect((await calls(page)).some((x:any)=>x.op==='delete')).toBeFalsy()
+  await click(page,'删除当前照片')
+  await click(page,'确认永久删除')
+  await expect(page.locator('.fp-photo')).toHaveCount(7)
+  await expect(page.locator('.fp-banner')).toContainText('已从相机删除')
+  expect((await calls(page)).filter((x:any)=>x.op==='delete').map((x:any)=>x.data)).toEqual([{ids:['6'],confirmed:true}])
+})
+test('hidden selection blocks deletion until cleared, batch uses only matching photos',async({page})=>{
+  await fixture(page)
+  await click(page,'体验演示相机')
+  await page.locator('.fp-photo').first().click()
+  const search=page.getByLabel('搜索照片')
+  await search.fill('DSC0006')
+  await click(page,'全选已加载')
+  await expect(page.getByText(/1 张已选照片不在当前筛选结果中/)).toBeVisible()
+  await expect(page.getByRole('button',{name:'删除所选'})).toBeDisabled()
+  await click(page,'取消选择')
+  await search.clear()
+  await page.locator('.fp-photo').nth(1).click()
+  await page.locator('.fp-photo').nth(2).click()
+  await click(page,'删除所选')
+  await expect(page.locator('dialog[open]')).toContainText('永久删除 2 张照片')
+  await click(page,'确认永久删除')
+  await expect(page.locator('.fp-photo')).toHaveCount(6)
+  expect((await calls(page)).filter((x:any)=>x.op==='delete').map((x:any)=>x.data)).toEqual([{ids:['6','5'],confirmed:true}])
+})
+test('a protected RAW also blocks deletion of the paired JPEG in preview and grid',async({page})=>{
+  await fixture(page)
+  await page.evaluate(()=>{(window as any).protectedId='raw'})
+  await click(page,'体验演示相机')
+  await page.locator('.fp-photo').first().click()
+  await expect(page.getByRole('button',{name:'删除所选'})).toBeDisabled()
+  await click(page,'预览 DSC0007.JPG')
+  await expect(page.getByRole('button',{name:'删除当前照片'})).toBeDisabled()
+  expect((await calls(page)).some((x:any)=>x.op==='delete')).toBeFalsy()
+})
+test('a new camera listing invalidates an open delete confirmation',async({page})=>{
+  await fixture(page)
+  await click(page,'体验演示相机')
+  await page.locator('.fp-photo').first().click()
+  await click(page,'删除所选')
+  await expect(page.locator('dialog[open]')).toBeVisible()
+  await page.evaluate(()=>{
+    const core=(window as any).__TAURI__.core,invoke=core.invoke
+    core.invoke=async(cmd:string,args:any)=>{
+      const result=await invoke(cmd,args)
+      if(cmd==='frameport_action' && args.op==='status')result.revision++
+      return result
+    }
+  })
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  expect((await calls(page)).some((x:any)=>x.op==='delete')).toBeFalsy()
 })
 test('legacy body resumes shooting and does not select subsequent pages',async({page})=>{
   await fixture(page,true)

@@ -8,6 +8,7 @@ mod cache;
 mod credentials;
 mod legacy;
 mod library;
+mod pixcake;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -167,6 +168,7 @@ impl Drop for Bridge {
 
 #[derive(Default, Serialize, Clone)]
 struct Status {
+    pixcake: pixcake::PixCake,
     info: Option<Value>,
     demo: bool,
     auto: bool,
@@ -216,6 +218,7 @@ impl App {
             status.info = None;
             status.browsing = false;
             status.auto = false;
+            status.pixcake = Default::default();
             status.error = "与相机的连接已断开，请检查 Wi-Fi 或唤醒相机后重连".into();
             drop(status);
             guard.take();
@@ -233,9 +236,9 @@ impl App {
         if !syncing {
             return Ok(false);
         }
-        self.remote(|c| {
+        let saved = self.remote(|c| {
             if !self.status.lock().unwrap().auto || c.call(json!({"op":"pending"}))? != true {
-                return Ok(false);
+                return Ok(None);
             }
             self.status.lock().unwrap().busy = true;
             self.signal.notify();
@@ -243,9 +246,16 @@ impl App {
             let mut status = self.status.lock().unwrap();
             status.busy = false;
             status.revision += 1;
-            status.last = id;
-            Ok(true)
-        })
+            status.last = id.clone();
+            Ok(Some(id))
+        })?;
+        let Some(id) = saved else { return Ok(false) };
+        if let Err(e) = self.send_photos(&[id], None, true) {
+            let mut s = self.status.lock().unwrap();
+            s.pixcake.live = false;
+            s.pixcake.error = format!("像素蛋糕联动已暂停，照片已保存到本地，可手动导入。{e}");
+        }
+        Ok(true)
     }
     fn dispatch(&self, op: &str, mut data: Value) -> Result<Value> {
         let id = data["id"].as_str().unwrap_or_default();
@@ -303,12 +313,22 @@ impl App {
                 guard.take();
                 Ok(Value::Null)
             }
+            "pixcakeLive" => {
+                self.set_link(
+                    data["enabled"].as_bool().ok_or("缺少联动开关")?,
+                    data["project"].as_str().unwrap_or_default(),
+                )?;
+                Ok(Value::Null)
+            }
             "sync" => {
                 let mut status = self.status.lock().unwrap();
                 if !status.info.as_ref().is_some_and(|i| i["dual"] == true) {
                     return Err("请在相机中选择「目的地+拍摄装置」并重连".into());
                 }
                 status.auto = data["enabled"] == true;
+                if !status.auto {
+                    status.pixcake.live = false;
+                }
                 status.error.clear();
                 Ok(json!(status.auto))
             }
@@ -350,13 +370,8 @@ impl App {
                 let kind = if op == "thumb" && !large { "small" } else { op };
                 c.image(guard.as_mut(), id, kind, &self.folder()?)
             }),
-            "reveal" | "pixcake" => {
-                let ids = if op == "pixcake" {
-                    Some(serde_json::from_value(data["ids"].take())?)
-                } else {
-                    None
-                };
-                library::open(&self.folder()?, ids)?;
+            "reveal" => {
+                library::reveal(&self.folder()?)?;
                 Ok(Value::Null)
             }
             _ => Err("未知请求".into()),

@@ -14,6 +14,9 @@ export function useSession(visible:()=>boolean) {
   const status = shallowRef<Status>()
   const info = computed(() => status.value?.info)
   const job = computed(() => status.value?.job)
+  const pixcake = computed(()=>status.value?.pixcake)
+  const naming = shallowRef<'live'|{ids:string[],local:boolean,send:true}>()
+  watch([active, page, ()=>info.value?.source, ()=>status.value?.demo],()=>{naming.value=undefined})
   const transferring = computed(() => pending(job.value))
   const busy = ref('')
   const error = ref('')
@@ -207,10 +210,11 @@ export function useSession(visible:()=>boolean) {
   const command = (op:string,data:Record<string,unknown>={}) => run('正在处理',async()=>{
     if (op==='clearCache') cache.value=await action<number>(op)
     else {
-      try { await action(op,data) }
-      finally {
-        if (op==='delete') await read(false,true)
-      }
+      if (op==='delete') {
+        try { await action(op,data) }
+        finally { await read(false,true) }
+        hint.value='已从相机删除照片，未改动 Mac 上的文件。'
+      } else await action(op,data)
       if (op==='forget') {
         saved.value=null
         autoConnect.value=false
@@ -221,6 +225,29 @@ export function useSession(visible:()=>boolean) {
       if (op==='enqueue') { page.value='tasks'; dirty=true }
     }
   })
+
+  function enqueue(ids:string[],send:boolean) {
+    const data={ids,local:local.value,send}
+    if (send && pixcake.value && !pixcake.value.project) {
+      naming.value={...data,send:true}
+      return
+    }
+    return command('enqueue',data)
+  }
+  function togglePixCake() {
+    const link=pixcake.value
+    if (!link) return
+    if (link.live) return command('pixcakeLive',{enabled:false})
+    if (!link.project) naming.value='live'
+    else return command('pixcakeLive',{enabled:true,project:link.project})
+  }
+  function nameProject(project:string) {
+    const request=naming.value
+    if (!request || busy.value || transferring.value || !project) return
+    naming.value=undefined
+    return request==='live' ? command('pixcakeLive',{enabled:true,project}) :
+      command('enqueue',{...request,project})
+  }
 
   const importReviews = () => run('正在导入选片标记',async()=>{
     const stores = await action<Record<string,Record<string,Mark>>>('legacyReviews')
@@ -304,6 +331,7 @@ export function useSession(visible:()=>boolean) {
 
   return reactive({active,page,status,info,job,transferring,busy,error,hint,cache,rows,pictures,local,remaining,review,selection,
     login,candidates,saved,autoConnect,preload,attempting,retryAt,go,reload,discover,connect,disconnect,stopRetry,retryNow,
+    pixcake,naming,enqueue,togglePixCake,nameProject,
     importReviews,loadProfile:()=>run('正在读取钥匙串',profile),command})
 }
 export type Session = ReturnType<typeof useSession>

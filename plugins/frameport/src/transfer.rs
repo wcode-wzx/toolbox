@@ -8,6 +8,7 @@ use std::{collections::HashSet, sync::atomic::Ordering};
 #[derive(Deserialize)]
 struct Selection {
     ids: Vec<String>,
+    project: Option<String>,
     local: bool,
     send: bool,
 }
@@ -26,6 +27,8 @@ enum Phase {
 
 #[derive(Serialize)]
 pub(super) struct Job {
+    #[serde(skip)]
+    project: Option<String>,
     #[serde(skip)]
     files: Vec<(String, String)>,
     #[serde(skip)]
@@ -72,7 +75,18 @@ impl App {
     }
 
     fn enqueue(&self, selection: Selection) -> Result<()> {
-        let Selection { ids, local, send } = selection;
+        let Selection {
+            ids,
+            local,
+            send,
+            project,
+        } = selection;
+        if let Some(name) = &project {
+            crate::pixcake::validate(name)?;
+            if !send || !self.status.lock().unwrap().pixcake.project.is_empty() {
+                return Err("项目状态已变化，请重新选择".into());
+            }
+        }
         if ids.is_empty()
             || ids.iter().collect::<HashSet<_>>().len() != ids.len()
             || (local && !send)
@@ -101,6 +115,7 @@ impl App {
             })?;
         }
         *self.job.lock().unwrap() = Some(Job {
+            project,
             total: files.len(),
             completed: 0,
             local,
@@ -141,7 +156,11 @@ impl App {
         if !self.active.load(Ordering::Acquire) {
             return Err("Frameport 已停用".into());
         }
-        if self.has_job() && !matches!(op, "library" | "reveal" | "cacheSize" | "sync") {
+        let stopping_link = op == "pixcakeLive" && data["enabled"] == false;
+        if self.has_job()
+            && !stopping_link
+            && !matches!(op, "library" | "reveal" | "cacheSize" | "sync")
+        {
             return Err("请先完成或取消当前传输".into());
         }
         if op == "enqueue" {
@@ -173,8 +192,9 @@ impl App {
             job.phase = Phase::Sending;
             job.current.clear();
             let ids = job.saved.clone();
+            let project = job.project.clone();
             drop(guard);
-            let result = self.dispatch("pixcake", json!({"ids":ids}));
+            let result = self.send_photos(&ids, project.as_deref(), false);
             let mut guard = self.job.lock().unwrap();
             let job = guard.as_mut().unwrap();
             if let Err(e) = result {
@@ -224,6 +244,7 @@ mod tests {
         let state = App::default();
         state.active.store(true, Ordering::Release);
         *state.job.lock().unwrap() = Some(Job {
+            project: None,
             files: vec![("id".into(), "photo.jpg".into())],
             saved: vec![],
             local: true,

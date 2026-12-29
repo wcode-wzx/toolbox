@@ -1,6 +1,13 @@
 .fp-device{display:flex;flex-direction:column;gap:12px;margin-top:auto;padding:16px 6px 7px;border-top:1px solid var(--border);font-size:13px}
 .fp-device .badge{font-weight:600;font-size:13px}
 .fp-device p{font-size:12px}
+.fp-project{min-width:0;border-top:1px solid var(--border);padding-top:10px;font-size:12px}
+.fp-project strong{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fp-project .tools{color:var(--muted);gap:4px;min-height:26px}
+.fp-project button{padding:0;color:var(--accent);font-size:12px}
+.fp-name{display:grid;gap:6px;margin:18px 0 12px;font-weight:550;color:var(--ink)}
+.fp-name input{font-weight:400}
+.fp dialog p{line-height:1.6}
 .fp-body,.fp-gallery{display:flex;flex:1;flex-direction:column;min-height:0;min-width:0}
 .fp-banner{padding:8px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--soft);font-size:13px}
 .fp-page{max-width:980px}
@@ -65,7 +72,12 @@
 .fp-more{width:100%;margin-bottom:12px;color:var(--accent)}
 .fp-tray{margin:0 -28px;padding:14px 28px;flex-wrap:wrap;border-top:1px solid var(--border);background:var(--surface);font-size:12px}
 .fp-tray .tools{gap:7px}.fp-tray .tools>span{color:var(--muted)}
-.fp dialog ul{max-height:250px;overflow:auto;padding-left:20px}
+.fp-tray .tools:nth-child(2){margin-left:auto}
+.fp-hidden-selection{flex-basis:100%;font-size:12px}
+.fp dialog ul{max-height:min(250px,38vh);overflow:auto;padding-left:20px;overflow-wrap:anywhere;font-size:13px;line-height:1.8}
+.fp dialog p+p{margin-top:6px}
+.fp-preview .fp-delete-current{color:#ff9a9f}
+.fp-preview header,.fp-preview footer{flex-wrap:wrap}
 .fp-preview{position:fixed;inset:0;z-index:50;background:#101115;color:#f4f5f7;display:flex;flex-direction:column;padding:14px 24px;gap:12px;font-size:13px;
   --hover:#ffffff20;--ink:white}
 .fp-preview header{margin:0}.fp-preview span,.fp-image-error{text-align:center;color:#b6bac4;font-size:12px}
@@ -83,6 +95,9 @@
 .fp-stars [aria-pressed=true] svg{color:#ffc445;fill:currentColor}
 @media(max-width:1140px){
   .fp-gallery{padding:24px 20px 0}.fp-tray{margin-inline:-20px;padding-inline:16px}
+  .fp-tray .tools{gap:5px}
+  .fp-tray button{padding-inline:6px;gap:5px}
+  .fp-tray button.primary{padding-inline:10px}
   .fp-filters{gap:8px}.fp-filters .segmented button{padding:5px 8px}
   .fp-density input{width:56px}
   .fp-density.compact{display:none}

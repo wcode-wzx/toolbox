@@ -15,6 +15,7 @@
 | [运行时](src/runtime.rs)与[相机操作](src/lib.rs) | `frameport_action` 统一接收 `op` 和 `data`，`frameport_fullscreen` 负责全屏。相机通信在后台串行执行，窗口回调仅提交请求并唤醒工作线程。 |
 | [传输队列](src/transfer.rs) | 下载和导入通过 `enqueue` 排队。暂停、继续和取消遵循任务状态，在文件边界生效。未完成任务应阻止正常停用和退出。 |
 | [图库](src/library.rs)与[缓存](src/cache.rs) | 区分归档原片和可重建缓存。清理缓存不得删除归档文件。演示图库与真实图库隔离。 |
+| [像素蛋糕联动](src/pixcake.rs) | 只发送完成归档的文件。首批使用独立的同名目录，后续传递文件路径。不要将系统接受请求当作导入成功。禁止在测试中自动发送真实照片。 |
 | [选片逻辑](../../web/plugins/frameport/photos.ts)与[图库页面](../../web/plugins/frameport/Gallery.vue) | 配对照片的显示分组与实际传输文件分开处理。翻页、筛选、刷新时保留已选文件，休眠时释放缩略图并丢弃迟到结果。 |
 
 ## 状态切换

@@ -21,7 +21,7 @@
 
 1. 更新 Cargo 版本、索引和版本说明，在干净的 main 分支执行完整回归。设置 `TOOLBOX_SIGNING_KEY_PATH` 指向仓库外的私钥。它是未加密文件，限制本机读取权限，单独加密备份。更新签名和 Apple 签名相互独立。
 2. 推荐设置 `TOOLBOX_MACOS_IDENTITY` 和 `TOOLBOX_NOTARY_PROFILE`。构建脚本对内嵌相机桥、插件和 .app 签名，提交公证后装订应用票据。无 Developer ID 时须显式设置 `TOOLBOX_ALLOW_ADHOC=yes`，发布说明会标注未公证。
-3. 依次运行以下命令。首发使用 `all`，后续可指定一个组件 ID。使用 `cache+toolbox` 可同时发布垃圾清理与主程序，保留其他插件的现有版本。脚本在 Cargo 目标目录的 `release-dist` 中暂存包和清单。下一次发布使用新的构建目录。单独发布插件时可指定 `TOOLBOX_MIN_HOST`，默认 1.0.0。垃圾清理始终采用插件清单声明的最低宿主版本。
+3. 依次运行以下命令。首发使用 `all`，后续可指定一个组件 ID。使用 `frameport+toolbox` 或 `cache+toolbox` 可将 Frameport 或垃圾清理与主程序一起发布，保留其他插件的现有版本。脚本在 Cargo 目标目录的 `release-dist` 中暂存包和清单。下一次发布使用新的构建目录。单独发布插件时可指定 `TOOLBOX_MIN_HOST`，默认 1.0.0。Frameport 与垃圾清理采用各自插件清单声明的最低宿主版本。
 
 ```sh
 scripts/build-release.sh all

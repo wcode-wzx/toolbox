@@ -27,7 +27,7 @@ export function groupPhotos(files:Photo[], local:boolean) {
     const pair = entries.length===2 && entries.filter(f => format(f)==='RAW').length===1
     for (const parts of pair ? [entries] : entries.map(f => [f])) {
       const cover = parts.find(f => format(f)!=='RAW') || parts[0]
-      photos.push({...cover, parts, types:parts.map(format).sort().reverse(),
+      photos.push({...cover, parts, protected:parts.some(f=>f.protected), types:parts.map(format).sort().reverse(),
         size:parts.reduce((n,f) => n+f.size,0)})
     }
   }

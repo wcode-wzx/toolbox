@@ -2,7 +2,7 @@
 
 Toolbox 是一款基于 **Tauri 2、Rust 和 Vue 3** 的插件式桌面工具箱。首页集中管理插件和小组件，每个工具都有独立的工作区。侧栏的任务中心可以查看各插件的后台任务和运行状态。
 
-[下载 macOS Apple Silicon 版](https://github.com/wcode-wzx/toolbox/releases/tag/v1.0.2) · 需要 macOS 13 或更高版本。v1.0.2 使用本地临时签名，未经 Apple 公证，首次打开可能被系统拦截。请核对发布页和 SHA-256。
+[下载 macOS Apple Silicon 版](https://github.com/wcode-wzx/toolbox/releases/tag/v1.0.3) · 需要 macOS 13 或更高版本。v1.0.3 使用本地临时签名，未经 Apple 公证，首次打开可能被系统拦截。请核对发布页和 SHA-256。
 
 ## 整体架构
 

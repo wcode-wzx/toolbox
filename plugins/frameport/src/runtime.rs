@@ -72,6 +72,7 @@ impl PluginRuntime for Frameport {
                                     let mut s = state.status.lock().unwrap();
                                     s.busy = false;
                                     s.auto = false;
+                                    s.pixcake.live = false;
                                     state.signal.notify();
                                     if s.info.is_some() {
                                         s.error = format!("同步已暂停，请核对存储卡并补下载。{e}");
@@ -186,6 +187,7 @@ impl native_runtime::Worker for Frameport {
                     | "connect"
                     | "disconnect"
                     | "sync"
+                    | "pixcakeLive"
                     | "list"
                     | "more"
                     | "resume"

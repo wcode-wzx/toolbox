@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import {ref, watch} from 'vue'
-import {Check, ChevronLeft, ChevronRight, CircleX, Download, Heart, Maximize, Minimize, Star, X} from 'lucide-vue-next'
+import {Check, ChevronLeft, ChevronRight, CircleX, Download, Heart, Maximize, Minimize, Star, Trash2, X} from 'lucide-vue-next'
 import {action, bytes, invoke} from './api'
 import {identity, type Mark, type Picture} from './photos'
 import type {Session} from './session'
 const props=defineProps<{photo:Picture; c:Session; next?:Picture; position:number; total:number; mark:Mark;
-  selected:boolean; count:number; likes:number; thumb?:string}>()
-const emit=defineEmits<{close:[]; move:[number]; rate:[number|'pick'|'reject']; toggle:[]; transfer:[boolean,boolean?]}>()
+  selected:boolean; count:number; likes:number; thumb?:string; cannotDelete:boolean; deleteBlock:string}>()
+const emit=defineEmits<{close:[]; move:[number]; rate:[number|'pick'|'reject']; toggle:[]; transfer:[boolean,boolean?]; requestDelete:[]}>()
 const full=ref(false), zoom=ref(false), image=ref(''), error=ref(''), size=ref('')
 const viewport=ref<HTMLElement>()
 function fullscreen(enabled:boolean) {
@@ -67,6 +67,8 @@ function toggleZoom() {
       <div class="tools"><button title="退出预览" @click="emit('close')"><X/></button><strong>{{photo.name}}</strong><span>{{position+1}} / {{total}}</span></div>
       <span>{{photo.taken}} · {{photo.types.join(' + ')}} · {{bytes(photo.size)}}</span>
       <div class="tools"><span>{{size || (error?'':'正在读取高清预览…')}}</span>
+        <button v-if="!c.local" class="fp-delete-current" :disabled="cannotDelete" :title="deleteBlock || '从相机删除当前照片'"
+          @click="emit('requestDelete')"><Trash2/>删除当前照片</button>
         <button :disabled="!size" @click="toggleZoom">{{zoom?'适应窗口':'100%'}}</button>
         <button title="切换全屏" @click="fullscreen(!full)"><Minimize v-if="full"/><Maximize v-else/></button>
       </div>

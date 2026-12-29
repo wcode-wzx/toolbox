@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {useTask} from '../../src/activity'
-import {ref} from 'vue'
+import {computed,nextTick,ref,watch} from 'vue'
+import ConfirmDialog from '../../src/ConfirmDialog.vue'
 import {Camera, Images, HardDrive, ArrowDownUp, Settings2, Wifi, Network, Search, KeyRound, Play, Pause, X, FolderOpen, RefreshCw, Unplug, Aperture, Trash2, CheckCircle2} from 'lucide-vue-next'
 import {bytes, phases} from './api'
 import {useSession, type Page} from './session'
@@ -11,6 +12,18 @@ const props=defineProps<{active:boolean}>()
 const c=useSession(()=>props.active)
 useTask('frameport',()=>c.busy ? {label:c.busy} : undefined)
 const forget=ref<HTMLDialogElement>()
+const draft=ref(''), projectInput=ref<HTMLInputElement>()
+const project=computed(()=>draft.value.trim())
+const validName=computed(()=>project.value.length>0 && !/^[.]|[.]$|[\\/:\p{Cc}]/u.test(project.value))
+const canStart=computed(()=>!!c.status?.auto && !c.status.browsing && !c.transferring && !c.busy)
+const canSubmit=computed(()=>!!c.naming && validName.value && !c.transferring && !c.busy && (c.naming!=='live'||canStart.value))
+watch(()=>c.naming,async request=>{
+  draft.value=''
+  if (request) {await nextTick();projectInput.value?.focus()}
+})
+function submitName() {
+  if (canSubmit.value) c.nameProject(project.value)
+}
 const menu=[
   {id:'local', name:'本地图库', icon:HardDrive},
   {id:'card', name:'相机照片', icon:Images},
@@ -37,14 +50,26 @@ const menu=[
           <div v-if="c.info.dual" class="tools">自动同步<button role="switch" aria-label="自动同步" :aria-checked="c.status?.auto"
             :disabled="!!c.busy || c.status?.browsing" @click="c.command('sync',{enabled:!c.status?.auto})"/></div>
           <p v-else>请在机身开启双存以同步</p>
+          <div v-if="c.info.dual && c.pixcake" class="tools">联动像素蛋糕
+            <button role="switch" aria-label="联动像素蛋糕" :aria-checked="c.pixcake.live"
+              :title="c.pixcake.live?'停止联动并结束本次项目':!c.status?.auto?'请先开启自动同步':'将新同步的照片发送到像素蛋糕'"
+              :disabled="!!c.busy || (!c.pixcake.live && !canStart)" @click="c.togglePixCake"/>
+          </div>
           <p v-if="c.status?.busy">正在接收照片…</p>
           <p v-else-if="c.status?.revision">已同步 {{c.status.revision}} 个文件</p>
           <button v-if="c.status?.demo" class="outline" :disabled="!!c.busy || c.transferring" @click="c.command('simulate')"><Aperture/>模拟拍一张</button>
         </template>
         <button v-else-if="c.page!=='connect'" class="outline" :disabled="!!c.busy" @click="c.go('connect')"><Wifi/>连接相机</button>
+        <div v-if="c.pixcake?.project" class="fp-project">
+          <strong :title="c.pixcake.project">{{c.pixcake.project}}</strong>
+          <div class="tools"><span>已发送 {{c.pixcake.sent}} 个文件</span>
+            <button v-if="!c.pixcake.live" :disabled="!!c.busy||c.transferring" title="结束本次联动，下次导入重新命名" @click="c.command('pixcakeLive',{enabled:false})">结束项目</button>
+          </div>
+        </div>
       </div>
     </aside>
     <section class="fp-body">
+      <p v-if="c.pixcake?.error" class="fp-banner error" role="alert">{{c.pixcake.error}}</p>
       <div v-if="c.status?.browsing" class="fp-banner">正在读卡，机身操作和自动同步已暂停
         <button class="outline" :disabled="!!c.busy || c.transferring" @click="c.go('local')">返回拍摄</button>
       </div>
@@ -150,5 +175,16 @@ const menu=[
         </div>
       </div>
     </section>
+    <ConfirmDialog :open="!!c.naming" title="命名像素蛋糕项目" :action="c.naming==='live'?'开启联动':'确认导入'"
+      :disabled="!canSubmit" @cancel="c.naming=undefined" @confirm="submitName">
+      <label class="fp-name">项目名称
+        <input ref="projectInput" v-model="draft" maxlength="60" placeholder="例如，周末人像" autocomplete="off"
+          @keydown.enter.prevent="!$event.isComposing && submitName()"/>
+      </label>
+      <p v-if="project && !validName" class="error">请勿使用斜杠、反斜杠、冒号或首尾句点。</p>
+      <p>请先回到像素蛋糕首页。停留在精修页会追加到当前项目。</p>
+      <p v-if="c.naming==='live'">从下一张同步的照片开始发送。请保持目标项目的精修页打开，像素蛋糕可能会切到前台。</p>
+      <p v-else-if="c.naming">本次发送 {{c.naming.ids.length}} 个文件。后续导入请保持目标项目的精修页打开。</p>
+    </ConfirmDialog>
   </div>
 </template>
