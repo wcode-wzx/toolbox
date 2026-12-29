@@ -1,7 +1,7 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 10,
+    "revision": 12,
     "artifacts": [
       {
         "id": "proxygo",
@@ -14,18 +14,6 @@
         "sha256": "818029290c0e3d7b7061e24562ceef3223a84a91fee3ac4b36c8df2e4d480760",
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0ZvVWhVYTd1TG5HaG9HalRQY1pHc2h4akoranJDbU82NHhrd2V3b1laSE9VU21tWkVXQmp0a1ZmdSttY3FPWUZFb29jRm53dVl2UEJLcDRGN2tncXd3PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6cHJveHlnbwl0YXJnZXQ6bWFjb3MtYWFyY2g2NApDY3VhaVlvYk1ac29BeXdUcUk2OGxOQUMreEpGd3MrOS9saGFiSThwUDRPRlNmRk1RK29PQjRDS1BQMW9YNE41VWJHNy9KVmNHN2tESjY5ajlNTHVDQT09Cg==",
         "notes": "SSH 反向代理隧道、远程镜像源体检与 Docker 配置"
-      },
-      {
-        "id": "frameport",
-        "version": "1.0.0",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "1.0.0",
-        "name": "frameport-1.0.0-macos-aarch64",
-        "size": 8206608,
-        "sha256": "471f82829d5e80e38775c2807e1fe8659d49c15f60c5939b684ac811d44bb67a",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0hROEhjWVlmdlM3UDJkeDJjYnpXWVp1SGliTVB2QWU1RzQ2a3RiOFRtZ0RlUHkyQXZHYzFiOTUweHhydWczMC9SaElWaVVhZXNMaWk5bzZIVmtITHdzPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6ZnJhbWVwb3J0CXRhcmdldDptYWNvcy1hYXJjaDY0Ckc0N2lIaWNoVnFCRWJLYnE4byt5anJvOXY5QWg0cjl4TE0rNU5LUnNBRWJvQ3RJbmFhZEZzV0RVNnBCQnZvWlJqWFp6R21XVk5KR3UyMmIydmFpekNnPT0K",
-        "notes": "索尼 α6700 无线照片同步、选片与导入"
       },
       {
         "id": "codex",
@@ -64,6 +52,32 @@
         "notes": "清理缓存与构建产物，查找大文件"
       },
       {
+        "id": "frameport",
+        "version": "1.1.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.0.3",
+        "name": "frameport-1.1.0-macos-aarch64",
+        "size": 8232624,
+        "sha256": "97b07bae6b56ef181508abd1a56586a141356118eb894e7b131e23a2a10d4718",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0pvQ0Y3UmRYdVFrVTh0cDgyRXVOa3FTTkw4WVF4eTVGSU52SmIxM1ZnbWtSRVlqT0ZjcVlTNFRIWVRERUJUWXlJRDU0K0lSakJoVWh1d2o2RkJWS0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjAJaWQ6ZnJhbWVwb3J0CXRhcmdldDptYWNvcy1hYXJjaDY0ClNkajd2dXVIZVVSZUMrby9xWVV2ZFVxY3JhVExsanFsV1JnK2Zwb3J6NVJDQzRVWlcraEhkVkZpdXBIWGMxdmgvY3R5Z1pDODBMZ3pydzE5K3E0MUFBPT0K",
+        "notes": "像素蛋糕实时联动默认关闭，首次导入时可为项目命名，后续可手动追加。支持在预览中删除当前照片，受保护或被筛选隐藏的已选照片会阻止批量删除。"
+      },
+      {
+        "id": "toolbox",
+        "version": "1.0.3",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.0.3-macos-aarch64.app.tar.gz",
+        "size": 14205484,
+        "sha256": "d04e9a726fa2273cfe82aa807f388ec1e03d6bc92e27f5daa9a8a3143227a3ed",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0Y0dFBuQWREUW9VQXhITUMyTVBNMlphcU93SE5QZWJhd2lYOTdjeWFpVkF6dFhEOWk1Z2VDMkpqMzBmTWIwWTN2STNaNDVObU53NUltSW11VGtCandFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjMJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApVcUhKS0Y0M3JmOFhpeTd4bXRSWk5jRC8zZytwMm1sVWQrSzhaN3IzYVpiYm1uNFlmMlZxZVVoa2FWRUFwUVIwVThMUTJSODBGbVh0WFZNUzBwZUlBdz09Cg==",
+        "notes": "内置 Frameport 1.1.0，新增像素蛋糕实时联动和首次导入项目命名，保留手动导入。相机图库支持批量删除和预览单张删除，确认前显示全部关联文件。"
+      }
+    ],
+    "previous": [
+      {
         "id": "toolbox",
         "version": "1.0.2",
         "target": "macos-aarch64",
@@ -75,21 +89,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0p3SmgwYzl1U2QzNmViVFpPM3hQMVVhMUNuZXdUMEhKb0xOZmZkbTZzWnI3MjNzVmx2b2ViTjJ4Q0xuK1EwdWkzSERRMTJuZEpmbk9uQzhrN2FWZEE4PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjIJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAppWGdZa0Z0NXNqNUVpL2diNCt2MFVKQ29BZkJZRUJDMEpiMVJ5dVRHMlAvVU9VM0xxRXgzVGZ4UExjQXdBK1FXRjIyWE1QbThMbmlsVS9kRVJXRmhDZz09Cg==",
         "notes": "缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.0.1",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.0.1-macos-aarch64.app.tar.gz",
-        "size": 14138277,
-        "sha256": "16c0b1438b6383a699612f5f33553369308ed31c0b56d0aee453c9e1ff1d524b",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05Pem0ybVlOcWZ4aUNzZEdHc1M1OEdiQkJ5YUFsSmNTMkVsSG0zRVYrUmFaYTV5QU9xblBwSDdJUDEzTDhZWXVVMU1hQXZDNVlEdzFaMEZrN3NtWFFZPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAordW9SQ1hBOFZGZmRqT0xrcnAvMDNYQ0NPMTVMOURIblpsZk9KcDBrTUVuM0N0dXplakF2WGxNRXViRDNZSjFVZm4xclhqM21MbTNMb25EM3NqSUhBdz09Cg==",
-        "notes": "首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0ZMR0YxMXowM1ZjSGMvNEJJVWk1ZFRpend5T2t2RGFMZDU2dkVIRWtBN2pOcnNsLzF1ZDlUZzNGbFBxaVE3NkNhSXhVeUFMUlVxelRIM2tJRU5YcWcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKdVJtMkZBOUV0Mnc2QXNFRm9oNlhsd1NZd1hGSnhvcGxUdkRlT2pxOEQwblhjSUdpTnpNRkhreHY5bndGYzFiT1B4aFpCUnppRDBuM3dnQlhxbFpkRFE9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL01IWGZaSnJ0aXlSNERURzdVOURmV2xjZENVQXpzbkVNMlNxdHN5cXVGay9JY21lbm1HTU5hdi9wM09Bbi80SUpmOWdsTm9YYXRZSlNPYzNMTk84OXdRPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKcWtKUHZJTy9GTmtmU04wdUFzTjFrdW1odzFJem9SSEtNSUNDbmVGRGhvMHhuMVBmT0krWi9qVXR2bHRrMHVBNklBMEJGQ0l3RURqaGppTGllSExRQ3c9PQo="
 }

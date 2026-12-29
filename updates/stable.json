@@ -1,8 +1,22 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 4,
+    "revision": 5,
     "artifacts": [
+      {
+        "id": "toolbox",
+        "version": "1.0.3",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.0.3-macos-aarch64.app.tar.gz",
+        "size": 14205484,
+        "sha256": "d04e9a726fa2273cfe82aa807f388ec1e03d6bc92e27f5daa9a8a3143227a3ed",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0kycGJaMHEwc3Z2N3NVNkg3NkRRbDRkU0RVUGN1c0ZkbEd5OTlBRnhMZ0lwQ2V2QXQ4VkpBSEtQSUNPQ1hoL0lRaUlzWW10amR2bUp2T01ITVVJcGdJPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjMJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApoMW5HSysvaE5xbzVrdVFYMnRDM1JxYnZLZ2c2c2NzZHc5cVFTTjRHN3l0ZEt1YzJkVWZrUEJjWktxdmo0SmFMZEJ3WVJodmRxaWJ5SCt5ZmxwYmVBUT09Cg==",
+        "notes": "内置 Frameport 1.1.0，新增像素蛋糕实时联动和首次导入项目命名，保留手动导入。相机图库支持批量删除和预览单张删除，确认前显示全部关联文件。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.0.2",
@@ -15,21 +29,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JOTzFUSUhITFIrazlpU0M0bVVRcERrNUF0M3NndmxHSURHY05sZnFUVWpEWnExWHNUaXRLeHRDeXJvempKYlZKaUVwZ242Vmx0ZGlMeWVWRVhNckF3PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjIJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApMZ0ZDeUxadHpHczlSMEtIQkhJYWVRWU1WL1oyVzdFUitmUEFpYkVLL1dHV0dLWFZIRVVCTUN4TjAwcnVWMVljbThva1ZSVFJKSnFNWXN2czE1eHhCdz09Cg==",
         "notes": "缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.0.1",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.0.1-macos-aarch64.app.tar.gz",
-        "size": 14138277,
-        "sha256": "16c0b1438b6383a699612f5f33553369308ed31c0b56d0aee453c9e1ff1d524b",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05BbFFnczhEYUpDc0dmRks3TmE1OVNLTExzamxzaDhpdjNQOGo0WWhmMWYzMmFsTXN5ZUd0SUgyZU5wY2ZWbWwxNmR2LzhTZnJ5a3c5clhpSlgvSHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApKdlIwd3ZQTmZkQVRtRWFjMFNyQ0pwTU0zWWR1VTgrdXJIL2ZFanVFcDlLNWU3NW95cUxRemVsLzY3Q0V1TmQ0YW0wRUNVTlJSZG52WGlETjlNek9DZz09Cg==",
-        "notes": "首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0l1blJYbkVncTVJNEVKMDJLeWdlSGtuRzhmU2FzU0pKLzFTbGw5Zzhya3puUk94UWhHRWFpMSt6OCtiMWttVmNOc0hVRTRCZWNqaWVHcy9jai9UY2drPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKdWJLemtjR3hjY0dtWmdPMmMvUEp2TGRhQmY0dXRyNVQzY3ByTzVVL0JuUFlLTUhnQWJLS3k0bmsxc0dFTmZ6VU14UE1nSG9hSlUxTnl2L3FKT05XQ2c9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL096emN6aVF0K2Vzd0NuZURHcGRmSVJMYkZVQ011Qjk2UnNwcW1Sc1NhRVZVWU9UcU9UNUphSDdJa0dDb2tmaUZiakg2enlsdUJ5TmF4eFVNMjY1K2dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKem9seHZvcGZ5ZWFyMnZZSVRYOUhuSzhvZXdUUzRZMXNvdHorc1N3WWROZDhmUVUwdVBpaXBsVklLQ3o2Z0hwUytlVE1IYVFoUEhoT2hMdmNyVDRMQ0E9PQo="
 }
