@@ -2777,6 +2777,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "plugin-clipboard"
+version = "1.0.0"
+dependencies = [
+ "cc",
+ "native-runtime",
+ "plugin-api",
+ "regex",
+ "ring",
+ "rusqlite",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "plugin-codex"
 version = "1.0.0"
 dependencies = [
@@ -4330,8 +4347,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toolbox-desktop"
-version = "1.0.3"
+version = "1.1.0"
 dependencies = [
+ "cc",
  "dirs 6.0.0",
  "native-runtime",
  "plugin-api",
@@ -4346,6 +4364,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "toolbox-updater",
+ "zip 4.6.1",
 ]
 
 [[package]]

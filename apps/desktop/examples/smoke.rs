@@ -7,6 +7,11 @@ fn main() {
     use toolbox_desktop::{desktop, registry::Shared};
 
     let fixture = std::env::var_os("TOOLBOX_TEST_UPDATES").map(std::path::PathBuf::from);
+    let optional = std::env::var_os("TOOLBOX_TEST_CLIPBOARD").map(std::path::PathBuf::from);
+    let clip = optional.is_some();
+    let next = optional.clone();
+    let verify = optional.clone();
+    static PANEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let testing = fixture.is_some();
     let distribution = std::env::var("TOOLBOX_TEST_SOURCE").as_deref() == Ok("public");
     let root = tempfile::tempdir().unwrap();
@@ -27,17 +32,37 @@ fn main() {
     context.config_mut().identifier = "app.toolbox.desktop.smoke".into();
     context.config_mut().app.windows[0].incognito = true;
     context.config_mut().app.windows[0].title = "Toolbox · 隔离测试".into();
-    let app = tauri::Builder::default()
+    let app = toolbox_desktop::optional::protocol(tauri::Builder::default())
         .setup(move |app| {
             assert!(app.path().app_config_dir()?.starts_with(&home));
             let packages = app.path().app_data_dir()?.join("web-plugins");
             assert!(packages.starts_with(&home));
-            if let Some(path) = fixture {
+            if let Some(path) = fixture.or(optional) {
                 app.manage(toolbox_desktop::updates::Fixture(path));
             } else if !distribution {
                 plugin_store::fixtures::seed(packages, env!("CARGO_PKG_VERSION"));
             }
             desktop::setup(app)?;
+            if let Some(dir) = verify {
+                // Exercise the offline importer without trusting a WebView-supplied path.
+                let addon = app.state::<toolbox_desktop::optional::Addon>();
+                let signed = dir.join("inbox/stable.json");
+                let bytes = std::fs::read(&signed)?;
+                let feed: toolbox_updater::Signed = serde_json::from_slice(&bytes)?;
+                let name = &feed.feed.get("clipboard").unwrap().name;
+                let tmp = tempfile::tempdir()?;
+                let mut changed = std::fs::read(dir.join("inbox").join(name))?;
+                changed[0] ^= 1;
+                std::fs::write(tmp.path().join(name), changed)?;
+                let path = tmp.path().join("stable.json");
+                std::fs::write(&path, &bytes)?;
+                assert!(addon.import(&path).is_err());
+                let mut invalid = feed;
+                invalid.feed.revision += 1;
+                std::fs::write(&path, serde_json::to_vec(&invalid)?)?;
+                assert!(addon.import(&path).is_err());
+                addon.import(&signed).unwrap();
+            }
             assert!(app.tray_by_id("toolbox").is_some());
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(if distribution || testing {
@@ -51,7 +76,27 @@ fn main() {
             Ok(())
         })
         .on_window_event(desktop::on_window_event)
-        .invoke_handler(|invoke| match invoke.message.command() {
+        .invoke_handler(move |invoke| match invoke.message.command() {
+            "smoke_next" if clip => {
+                let folder = next.as_ref().unwrap();
+                std::fs::copy(folder.join("second.json"), folder.join("inbox/stable.json"))
+                    .unwrap();
+                invoke.resolver.resolve(true);
+                true
+            }
+            "smoke_panel" if clip => {
+                PANEL.store(true, std::sync::atomic::Ordering::SeqCst);
+                let app = invoke.message.webview().app_handle().clone();
+                invoke.resolver.resolve(true);
+                toolbox_desktop::optional::panel::close(&app, false);
+                true
+            }
+            "smoke_panel_ready" if clip => {
+                invoke
+                    .resolver
+                    .resolve(PANEL.load(std::sync::atomic::Ordering::SeqCst));
+                true
+            }
             "smoke_close" => {
                 let handle = invoke.message.webview().app_handle().clone();
                 let window = handle.get_webview_window("main").unwrap();
@@ -94,7 +139,9 @@ fn main() {
         .on_page_load(move |view, page| {
             eprintln!("page {:?}", page.event());
             if matches!(page.event(), PageLoadEvent::Finished) {
-                let script = if testing {
+                let script = if clip {
+                    include_str!("clipboard.js")
+                } else if testing {
                     include_str!("updates.js")
                 } else if distribution {
                     include_str!("distribution.js")
@@ -116,6 +163,7 @@ fn main() {
             app.state::<Shared>().lock().unwrap().can_exit().unwrap();
         }
         if matches!(event, tauri::RunEvent::Exit) {
+            app.state::<toolbox_desktop::optional::Addon>().shutdown();
             app.state::<Shared>().lock().unwrap().shutdown();
         }
     });

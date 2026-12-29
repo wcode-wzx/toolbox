@@ -110,7 +110,7 @@ function open(p: Plugin) {
               </div>
               <span v-else>{{w.plugin.name}}</span>
             </header>
-            <component :is="w.component" :kind="w.id" :visible="visible && route.name==='home'" :started="w.plugin.started"/>
+            <component :is="w.component" v-bind="w.plugin.optional?{plugin:w.plugin}:{}" :kind="w.id" :visible="visible && route.name==='home'" :started="w.plugin.started"/>
           </article>
         </div>
       </section>

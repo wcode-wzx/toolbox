@@ -17,6 +17,7 @@ interface Listing {
   version:string
   repository:string
   official:boolean
+  optional?:boolean
   runtime:'builtin'|'web'|'native'
   apiVersion:number
   minHostVersion:string
@@ -42,6 +43,7 @@ interface Catalog {
 }
 const sourceNames={bundled:'内置索引',cache:'本地缓存',github:'GitHub 索引'}
 const platforms:Record<string,string>={macos:'macOS',windows:'Windows',linux:'Linux'}
+const isMac=/Mac/.test(navigator.platform)
 const store=useToolbox()
 const router=useRouter()
 const catalog=shallowRef<Catalog>()
@@ -53,7 +55,22 @@ const category=ref('')
 const detail=ref<HTMLDialogElement>()
 const selected=ref('')
 const actionError=ref('')
+async function importSigned(){
+  if(busy.value || store.packageJob)return
+  failure.value=''
+  busy.value=true
+  let imported=false
+  try {imported=await host<boolean>('import_optional')}
+  catch(e){failure.value=String(e)}
+  finally {busy.value=false}
+  if(imported){
+    reset()
+    await load('local')
+    if(catalog.value?.entries.some(p=>p.optional))await show('clipboard')
+  }
+}
 const privateDownload=ref(false)
+const purge=ref(false)
 const operationNames={install:'安装',update:'更新',rollback:'回滚',uninstall:'卸载'}
 type Operation=keyof typeof operationNames
 const confirm=ref<Operation>()
@@ -66,7 +83,7 @@ async function apply(){
   message.value=''
   try {
     await store.managePackage({action,id:p.id,installedVersion:p.installedVersion,targetVersion:p.version,
-      hash:p.packageHash,private:privateDownload.value})
+      hash:p.packageHash,private:privateDownload.value,...(p.optional?{purge:action==='uninstall' && purge.value}:{})})
     confirm.value=undefined
     message.value=p.name+' 已'+operationNames[action]
     await load('local')
@@ -75,6 +92,7 @@ async function apply(){
 function ask(action:Operation){
   actionError.value=''
   message.value=''
+  purge.value=false
   confirm.value=action
   nextTick(()=>detail.value?.querySelector<HTMLButtonElement>('.cancel-action')?.focus())
 }
@@ -157,6 +175,7 @@ async function launch(){
           </p>
         </div>
         <div class="actions">
+          <button v-if="isMac" class="outline" :disabled="busy || !!store.packageJob" title="选择官方签名清单 stable.json 和同目录的 ZIP" @click="importSigned"><ShieldCheck/>导入离线包</button>
           <button class="outline" :disabled="busy || !!store.packageJob" title="通过已登录的 GitHub CLI 读取私有仓库" @click="load('private')"><Github/>CLI 检查</button>
           <button class="primary" :disabled="busy || !!store.packageJob" @click="load('public')"><RefreshCw :class="{spin:busy}"/>{{busy?'读取中…':'检查更新'}}</button>
         </div>
@@ -193,7 +212,7 @@ async function launch(){
         <button v-else class="outline" @click="load('local')">重试</button>
       </div>
       <p v-if="updates.failure" class="warning">原生更新清单 · {{updates.failure}}</p>
-      <p class="note">五个原生插件可在更新中心批量更新、单独回滚和重新安装。独立 Web 工具可从发布包安装，更新后保留上一个版本。</p>
+      <p class="note">随附插件在更新中心管理。按需安装的原生插件和 Web 工具可在商店更新、回滚或卸载。</p>
     </div>
     <dialog ref="detail" aria-label="插件详情" @cancel="e=>{if(store.packageJob)e.preventDefault()}" @close="selected='';confirm=undefined">
       <template v-if="item">
@@ -205,7 +224,7 @@ async function launch(){
         <p>{{item.description}}</p>
         <dl>
           <dt>本机版本</dt><dd>{{item.installedVersion||'未安装'}} <b v-if="item.update">有更新</b></dd>
-          <dt>{{item.offlineOnly?'本地清单':'索引版本'}}</dt><dd>{{item.version}} · {{native(item.id)?'独立原生插件':item.runtime==='builtin'?'随 Toolbox 更新':item.runtime}}</dd>
+          <dt>{{item.offlineOnly?'本地清单':'索引版本'}}</dt><dd>{{item.version}} · {{native(item.id)||item.optional?'独立原生插件':item.runtime==='builtin'?'随 Toolbox 更新':item.runtime}}</dd>
           <dt>兼容要求</dt><dd>Toolbox ≥ {{item.minHostVersion}} · API v{{item.apiVersion}}</dd>
           <dt>系统支持</dt><dd>{{item.platforms.map(os=>platforms[os]).join(' / ')}}</dd>
           <dt>小组件</dt><dd>{{item.widgets.map(w=>w.name).join('、')||'无'}}</dd>
@@ -225,11 +244,15 @@ async function launch(){
         <p v-if="actionError" role="alert" class="warning">{{actionError}}</p>
         <section v-if="confirm" class="approval">
           <strong>{{operationNames[confirm]}} {{item.name}}</strong>
-          <p v-if="confirm==='uninstall'">将删除已安装的插件包、回滚版本和该工具的工作区草稿。</p>
+          <template v-if="confirm==='uninstall'">
+            <p>将停止后台服务，删除插件包和回滚版本。</p>
+            <label v-if="item.optional"><input type="checkbox" v-model="purge" :disabled="!!store.packageJob"> 同时永久删除本机历史、收藏和设置。取消勾选可在重装后恢复数据。</label>
+          </template>
           <p v-else-if="confirm==='rollback'">从 v{{item.installedVersion}} 恢复至 v{{item.previousVersion}}，当前工作区草稿将关闭。</p>
           <template v-else>
-            <p>{{item.repository}} · v{{item.version}} · WebAssembly</p>
-            <p>仅在本机处理输入文本，无法读取本机文件或访问网络。{{confirm==='update'?'更新将关闭此工具的工作区并保留上一个版本。':''}}</p>
+            <p>{{item.repository}} · v{{item.version}} · {{item.optional?'官方签名原生程序':'WebAssembly'}}</p>
+            <p v-if="item.optional">独立进程以当前用户权限运行。安装后注册全局快捷键，剪贴板记录需在插件内主动开启。更新会重启插件并保留历史和上一版本。</p>
+            <p v-else>仅在本机处理输入文本，无法读取本机文件或访问网络。{{confirm==='update'?'更新将关闭此工具的工作区并保留上一个版本。':''}}</p>
             <label><input type="checkbox" v-model="privateDownload" :disabled="!!store.packageJob"> 用 GitHub CLI 下载私有发布包</label>
           </template>
           <div class="actions">

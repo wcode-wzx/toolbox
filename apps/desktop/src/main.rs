@@ -5,7 +5,7 @@ use toolbox_desktop::{desktop, registry};
 use tauri::{Emitter, Manager, RunEvent};
 
 fn main() {
-    let app = tauri::Builder::default()
+    let app = toolbox_desktop::optional::protocol(tauri::Builder::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if !args.iter().any(|arg| arg == "--autostart") {
                 desktop::show_main(app);
@@ -33,7 +33,10 @@ fn main() {
                 let _ = app.emit("host:exit-blocked", error);
             }
         }
-        RunEvent::Exit => app.state::<registry::Shared>().lock().unwrap().shutdown(),
+        RunEvent::Exit => {
+            app.state::<toolbox_desktop::optional::Addon>().shutdown();
+            app.state::<registry::Shared>().lock().unwrap().shutdown()
+        }
         _ => {}
     });
 }

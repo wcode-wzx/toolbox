@@ -1,11 +1,19 @@
 pub mod desktop;
 mod marketplace;
 mod native;
+pub mod optional;
 pub mod registry;
 pub mod updates;
 
 pub fn route(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
+    if invoke.message.webview_ref().label() != "main" && invoke.message.command() != "host_optional"
+    {
+        invoke.resolver.reject("窗口未授权");
+        return true;
+    }
     let host: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
+        optional::host_optional,
+        optional::host_import_optional,
         updates::host_updates,
         updates::host_apply_update,
         marketplace::host_store_catalog,

@@ -1,4 +1,4 @@
-import { Package } from 'lucide-vue-next'
+import { ClipboardList,Package } from 'lucide-vue-next'
 import { defineAsyncComponent, computed, ref, shallowReactive, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { applyStatus, runtime, tasks } from './activity'
@@ -6,8 +6,10 @@ import { host, metrics, type RuntimeStatus, type Plugin, type PluginUI } from '.
 
 const modules = import.meta.glob<PluginUI>('../plugins/*/index.ts', {eager:true, import:'default'})
 const webTool:PluginUI={icon:Package,page:defineAsyncComponent(()=>import('./WebTool.vue')),widgets:[]}
-export const pluginIcon = (id:string) => modules['../plugins/' + id + '/index.ts']?.icon
-export const ui = (plugin: Plugin) => plugin.external ? webTool : modules['../plugins/' + plugin.entry + '/index.ts']
+const optionalView=defineAsyncComponent(()=>import('./OptionalView.vue'))
+const optionalUI:PluginUI={icon:ClipboardList,page:optionalView,widgets:[{id:'summary',name:'剪贴板概览',icon:ClipboardList,component:optionalView}]}
+export const pluginIcon = (id:string) => id==='clipboard'?ClipboardList:modules['../plugins/' + id + '/index.ts']?.icon
+export const ui = (plugin: Plugin) => plugin.optional ? optionalUI : plugin.external ? webTool : modules['../plugins/' + plugin.entry + '/index.ts']
 export function reason(p: Plugin) {
   if (!p.entry && !p.external) return '待迁入'
   if (!p.available) return '平台不支持'
@@ -113,7 +115,7 @@ export const useToolbox = defineStore('toolbox', () => {
   }, {deep:true})
 
   const packageJob=ref('')
-  async function managePackage(request:{id:string,action:string,installedVersion:string|null,targetVersion?:string,hash?:string,private?:boolean}){
+  async function managePackage(request:{id:string,action:string,installedVersion:string|null,targetVersion?:string,hash?:string,private?:boolean,purge?:boolean}){
     if(packageJob.value) throw new Error('已有插件操作正在进行')
     packageJob.value=request.id
     try {
@@ -122,7 +124,9 @@ export const useToolbox = defineStore('toolbox', () => {
       const next=await host<Plugin[]>('list_plugins')
       const row=next.find(p=>p.external && p.id===request.id)
       plugins.value=plugins.value.filter(p=>p.id!==request.id)
+      delete runtime[request.id]
       if(row){
+        if(row.status) runtime[row.id]=row.status
         plugins.value.push(row)
         if(!layout.value.order.includes(row.id))layout.value.order.push(row.id)
       } else {
@@ -159,8 +163,8 @@ export const useToolbox = defineStore('toolbox', () => {
   function open(id: string) {
     const plugin = enabled.value.find(p => p.id === id)
     if (!plugin || busy.value || packageJob.value===id) return false
-    if (plugin.external) { plugin.started=true; return true }
-    if (plugin.started) return true
+    if (plugin.external && !plugin.optional) { plugin.started=true; return true }
+    if (plugin.started && !plugin.optional) return true
     const pending = opening.get(id)
     if (pending) return pending
     const request = start(plugin)
@@ -171,7 +175,10 @@ export const useToolbox = defineStore('toolbox', () => {
     if (busy.value || opening.has(p.id)) return
     busy.value = true
     try {
-      if(p.external) await host('manage_package',{request:{action:enabled?'enable':'disable',id:p.id,installedVersion:p.version}})
+      if(p.external) {
+        await host('manage_package',{request:{action:enabled?'enable':'disable',id:p.id,installedVersion:p.version,...(p.optional?{startup}:{})}})
+        if(p.optional) Object.assign(p,(await host<Plugin[]>('list_plugins')).find(x=>x.id===p.id))
+      }
       else await host('configure_plugin', {id:p.id, enabled, startup})
       Object.assign(p, {enabled, startup})
       if (!enabled) {

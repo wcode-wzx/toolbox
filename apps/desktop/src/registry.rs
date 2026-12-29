@@ -383,10 +383,13 @@ impl Registry {
 }
 
 #[tauri::command]
-pub fn host_list_plugins(
-    app: AppHandle,
-    registry: State<'_, Shared>,
-) -> Result<Vec<serde_json::Value>, String> {
+pub async fn host_list_plugins(app: AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || list_plugins(&app))
+        .await
+        .map_err(|_| "读取插件列表失败")?
+}
+fn list_plugins(app: &AppHandle) -> Result<Vec<serde_json::Value>, String> {
+    let registry = app.state::<Shared>();
     let mut plugins: Vec<_> = registry
         .lock()
         .map_err(|_| "插件状态不可用")?
@@ -418,7 +421,7 @@ pub fn host_list_plugins(
             .any(|&id| row["id"] == id && hub.slot(id).removed())
     });
     // A damaged external install record must never prevent opening built-ins.
-    if let Ok(library) = crate::marketplace::library(&app) {
+    if let Ok(library) = crate::marketplace::library(app) {
         for record in library.installed() {
             let p = &record.current;
             if plugins.iter().any(|row| row["id"] == p.id) {
@@ -431,19 +434,31 @@ pub fn host_list_plugins(
             }));
         }
     }
+    plugins.retain(|p| p["id"] != crate::optional::ID);
+    if let Some(row) = app.state::<crate::optional::Addon>().plugin() {
+        plugins.push(row)
+    }
     Ok(plugins)
 }
 
 #[tauri::command]
 pub fn host_runtime_status(
+    app: AppHandle,
     registry: State<'_, Shared>,
 ) -> Result<BTreeMap<&'static str, PluginStatus>, String> {
-    Ok(registry.lock().map_err(|_| "插件状态不可用")?.statuses())
+    let mut statuses = registry.lock().map_err(|_| "插件状态不可用")?.statuses();
+    if let Some(s) = app.state::<crate::optional::Addon>().status() {
+        statuses.insert(crate::optional::ID, s);
+    }
+    Ok(statuses)
 }
 
 #[tauri::command]
 pub async fn host_open_plugin(app: AppHandle, id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if id == crate::optional::ID {
+            return app.state::<crate::optional::Addon>().open(&app);
+        }
         let result = app
             .state::<Shared>()
             .lock()

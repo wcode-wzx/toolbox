@@ -1,6 +1,6 @@
 //! GitHub index transport and cache. All filesystem and network work runs off the UI thread.
 use crate::registry::Shared;
-use plugin_store::{packages::Library, Asset, Listing, Registry, BUNDLED, LIMIT, REPOSITORY};
+use plugin_store::{packages::Library, Asset, Registry, BUNDLED, LIMIT, REPOSITORY};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
@@ -25,7 +25,7 @@ pub struct Catalog {
     source: &'static str,
     checked_at: Option<u64>,
     warning: Option<String>,
-    entries: Vec<Listing>,
+    entries: Vec<serde_json::Value>,
 }
 
 fn read_limited(file: File, limit: usize) -> Result<Vec<u8>, String> {
@@ -39,7 +39,7 @@ fn read_limited(file: File, limit: usize) -> Result<Vec<u8>, String> {
     Ok(data)
 }
 
-fn gh() -> Command {
+pub(crate) fn gh() -> Command {
     let path = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
         .into_iter()
         .find(|path| Path::new(path).is_file())
@@ -98,7 +98,12 @@ fn fetch(mode: Mode) -> Result<Vec<u8>, String> {
     }
 }
 
-fn fetch_asset(repo: &str, tag: &str, asset: &Asset, private: bool) -> Result<Vec<u8>, String> {
+pub(crate) fn fetch_asset(
+    repo: &str,
+    tag: &str,
+    asset: &Asset,
+    private: bool,
+) -> Result<Vec<u8>, String> {
     let limit = asset.size as usize;
     if private {
         let mut cmd = gh();
@@ -270,11 +275,26 @@ pub async fn host_store_catalog(
     tauri::async_runtime::spawn_blocking(move || {
         let snapshot = snapshot(path, (mode != Mode::Local).then_some(|| fetch(mode)))?;
         let library = library(&app)?;
+        let addon = app.state::<crate::optional::Addon>();
+        let mut warning = snapshot.warning;
+        let signed = addon.catalog(mode).unwrap_or_else(|error| {
+            warning.get_or_insert(error);
+            addon.catalog(Mode::Local).ok().flatten()
+        });
+        let mut entries = library
+            .listings(snapshot.index, &installed)
+            .into_iter()
+            .map(|p| serde_json::json!(p))
+            .filter(|p| p["id"] != crate::optional::ID)
+            .collect::<Vec<_>>();
+        if let Some(row) = addon.listing(signed) {
+            entries.push(row)
+        }
         Ok(Catalog {
             source: snapshot.source,
             checked_at: snapshot.checked_at,
-            warning: snapshot.warning,
-            entries: library.listings(snapshot.index, &installed),
+            warning,
+            entries,
         })
     })
     .await
@@ -312,13 +332,16 @@ pub enum Operation {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
-    action: Operation,
-    id: String,
-    installed_version: Option<String>,
-    target_version: Option<String>,
-    hash: Option<String>,
     #[serde(default)]
-    private: bool,
+    pub(crate) purge: bool,
+    pub(crate) startup: Option<bool>,
+    pub(crate) action: Operation,
+    pub(crate) id: String,
+    pub(crate) installed_version: Option<String>,
+    pub(crate) target_version: Option<String>,
+    pub(crate) hash: Option<String>,
+    #[serde(default)]
+    pub(crate) private: bool,
 }
 
 #[tauri::command]
@@ -327,6 +350,9 @@ pub async fn host_manage_package(app: AppHandle, request: Request) -> Result<(),
         let _job = PACKAGE_JOB
             .try_lock()
             .map_err(|_| "其他插件操作正在进行，请稍后重试")?;
+        if request.id == crate::optional::ID {
+            return app.state::<crate::optional::Addon>().manage(&app, request);
+        }
         let mut library = library(&app)?;
         let id = &request.id;
         let current = library.record(id).map(|r| r.current.version.to_string());

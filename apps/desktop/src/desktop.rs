@@ -82,7 +82,10 @@ fn publish(handle: AppHandle, (rows, mut previous): TrayRows, rx: std::sync::mps
         if registry.is_exiting() {
             continue;
         }
-        let statuses = registry.statuses();
+        let mut statuses = registry.statuses();
+        if let Some(s) = handle.state::<crate::optional::Addon>().status() {
+            statuses.insert(crate::optional::ID, s);
+        }
         let labels = registry.tray_labels(&statuses);
         drop(registry);
         if statuses != last && handle.emit("host:status", &statuses).is_ok() {

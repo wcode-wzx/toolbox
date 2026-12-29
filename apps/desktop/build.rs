@@ -1,6 +1,14 @@
 use std::process::Command;
 
 fn main() {
+    println!("cargo:rerun-if-changed=src/optional/hotkey.m");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        cc::Build::new()
+            .file("src/optional/hotkey.m")
+            .flag("-fobjc-arc")
+            .compile("optional_hotkey");
+        println!("cargo:rustc-link-lib=framework=Carbon");
+    }
     println!("cargo:rerun-if-changed=icons/toolbox.svg");
     // Keep a plain cargo run/build in sync with the Vue sources. Never package
     // the web source tree, development dependencies or test fixtures.

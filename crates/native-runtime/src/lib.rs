@@ -248,3 +248,17 @@ pub fn frameport(version: &'static str) -> PluginManifest {
         background: true,
     }
 }
+
+// Policy only. Neither the worker nor its UI is linked into the desktop app.
+pub fn clipboard(version: &'static str) -> PluginManifest {
+    PluginManifest {
+        id: "clipboard",
+        name: "剪贴板",
+        version,
+        description: "ClipFlow · 搜索、收藏和快速复制本机文本与链接，默认关闭记录",
+        entry: None,
+        platforms: vec![plugin_api::Platform::Macos],
+        capabilities: vec!["clipboard", "local-history", "global-hotkey"],
+        background: true,
+    }
+}

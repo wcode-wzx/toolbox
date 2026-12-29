@@ -53,3 +53,9 @@ cargo test --locked -p toolbox-desktop --lib store_matches_compiled_manifests_an
 ## 验证
 
 `cargo test --release --locked -p plugin-store` 会在临时目录生成两个版本的示例包，测试安装、读回、停用、更新、回滚、卸载以及错误输入。macOS 的[原生测试](../apps/desktop/examples/smoke.rs)也使用隔离目录执行这两个包。示例仅用于测试，无需创建 GitHub Release。
+
+## 可选原生插件索引
+
+从 Toolbox 1.1.0 开始，插件商店另行读取同仓库 `registry/optional/stable.json`。签名清单独立于旧版商店索引与主程序更新清单，使用现有更新公钥和资产验签流程。首版仅接受剪贴板，详情中的权限来自宿主本地策略。普通索引中的外部 native 条目仍不能授权执行。断网时保留已验证记录，也可在商店导入离线签名清单和同目录的 ZIP。确认安装前不会执行包内文件。
+
+参见 [独立打包与验证](../plugins/clipboard/DEVELOPMENT.md)。

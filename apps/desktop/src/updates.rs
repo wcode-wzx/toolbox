@@ -52,6 +52,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             .build(),
     )?;
     app.manage(Hub::new(app.handle(), &dir.join("native-plugins"), &key));
+    crate::optional::setup(app, &dir, key.clone(), fixture.clone());
     app.manage(ManagerState {
         root: dir.join("updates"),
         key,

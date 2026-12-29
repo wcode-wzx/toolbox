@@ -49,7 +49,7 @@ for id in "${components[@]}"; do
       tag="v$version"
       minimum=0.1.0
       title="Toolbox"
-      notes='内置 Frameport 1.1.0，新增像素蛋糕实时联动和首次导入项目命名，保留手动导入。相机图库支持批量删除和预览单张删除，确认前显示全部关联文件。'
+      notes='支持从插件商店独立安装、更新、回滚和卸载官方原生插件。ClipFlow 剪贴板可按需安装，提供文本与链接历史、搜索、收藏和全局快捷面板，记录默认关闭。'
       ;;
     *)
       version=$(awk -F '"' '/^version = / {print $2;exit}' "plugins/$id/Cargo.toml")
@@ -76,7 +76,7 @@ for id in "${components[@]}"; do
   if [[ "$id" == toolbox ]]; then
     "$verifier" stable "$dist/updates" toolbox "$version" "$minimum" "$folder/$file" "$notes"
     ditto -c -k --keepParent "$app" "$folder/Toolbox-$version-macOS-arm64.zip"
-    intro="首次安装请下载 **Toolbox-$version-macOS-arm64.zip**，解压后将 Toolbox.app 移入应用程序目录。需要 macOS 13 或更高版本。以 .app.tar.gz 结尾的文件供应用内更新使用。已随附 ProxyGo、Frameport、Codex 账号管家、本机体检和垃圾清理。文本去重可在插件商店安装。"
+    intro="首次安装请下载 **Toolbox-$version-macOS-arm64.zip**，解压后将 Toolbox.app 移入应用程序目录。需要 macOS 13 或更高版本。以 .app.tar.gz 结尾的文件供应用内更新使用。已随附 ProxyGo、Frameport、Codex 账号管家、本机体检和垃圾清理。ClipFlow 剪贴板和文本去重可在插件商店安装。"
   else
     if [[ -n "${TOOLBOX_MACOS_IDENTITY:-}" ]]; then
       ditto -c -k --keepParent "$folder/$file" "$dist/$id-notary.zip"
@@ -85,7 +85,7 @@ for id in "${components[@]}"; do
     fi
     intro="本包由 Toolbox 更新中心自动校验和安装。需要 Toolbox $minimum 或更新版本。首次安装请下载 [Toolbox 主程序](https://github.com/wcode-wzx/toolbox/releases/latest)。"
   fi
-  if [[ "$id" == toolbox || "$id" == frameport ]]; then
+  if [[ "$id" == frameport ]]; then
     intro="$intro
 
 新建项目时请先回到像素蛋糕首页，随后保持目标项目的精修页打开。导入可能使像素蛋糕切到前台。相机删除无法撤销，配对的 RAW 与 JPEG 或 HEIF 会一起删除，请先备份。"
