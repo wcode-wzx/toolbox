@@ -1,0 +1,21 @@
+{
+  "feed": {
+    "channel": "stable",
+    "revision": 1,
+    "artifacts": [
+      {
+        "id": "clipboard",
+        "version": "1.0.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "1.1.0",
+        "name": "clipboard-1.0.0-macos-aarch64.zip",
+        "size": 1901001,
+        "sha256": "7f3e768d80027c65036340f0d58171627434e2bc6f3ae52c5275a04af92695ca",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0NLcXdsOFpvdkYxSXBsei9aRUhheEdPcXNzL2hlQTZrbW1rRmtRMHR4dUV2blRneVRDcE5vcUhpRmhRcVd3S2Z1aUJiREt4bThrQzhpeXhOR0tTM2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6Y2xpcGJvYXJkCXRhcmdldDptYWNvcy1hYXJjaDY0ClpWZEVHbnpGTEUwcDVKdE1KSzd4Y05qdE9xbnVUeFdJdlE0eFlrVlhSbS9JcTgyRW1yR1d4YkQ2Yk55TGhHMXdweGdtRjFoSU5DSERIOEFXcStRMUFRPT0K",
+        "notes": "剪贴板历史、收藏、搜索和快捷面板"
+      }
+    ]
+  },
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05hZkdjTm5DVUZzMjRLOXhUODRHaEdKVEowekx6bWZtVENCdmRqRjhDVlN4ck9wVTIwTmpKOENETzdRejZVeDRZelVCQkFBMS9rL2Y4NFNqdzBENWdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKTDB5WUdHZHkybEhyK0R3ck1PVzZvTWRRWUF0SkdPNmRybzdhdExZeko4MnhBL21nZ2pzQ3lYVmp3Um5QcGc1TnBGR0ZrZ0dKcEdMZStISDg0ZU5IQVE9PQo="
+}

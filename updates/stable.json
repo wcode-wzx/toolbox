@@ -1,8 +1,22 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 5,
+    "revision": 6,
     "artifacts": [
+      {
+        "id": "toolbox",
+        "version": "1.1.0",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.1.0-macos-aarch64.app.tar.gz",
+        "size": 14473846,
+        "sha256": "826620f4d115256ceefb483be83623c7ccbac5bc01ff1b573cd9aaa800fb3a5e",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL09QZi8wbmpsVlZqcmZ1TGtJdi9NejU2WDNpM2JUZHI1OG5HNWxXS29LRC85a1E3Uml0M08rRGZXSERuY1ZQQTVGTEVzMklrS0xjQWFyejU2ZFErNmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjAJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAorSnBITUpiV0lwTkpsbGl3RWY0azM2VWhUMHFxTnNQaDVxZ2RtekZ3ekMzcXhmbmN2MXA1ZlVJU2hLZHJCQ3JsSDhNcXZZVWVUdk41V0U2MXY1MUFEdz09Cg==",
+        "notes": "支持从插件商店独立安装、更新、回滚和卸载官方原生插件。ClipFlow 剪贴板可按需安装，提供文本与链接历史、搜索、收藏和全局快捷面板，记录默认关闭。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.0.3",
@@ -15,21 +29,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0kycGJaMHEwc3Z2N3NVNkg3NkRRbDRkU0RVUGN1c0ZkbEd5OTlBRnhMZ0lwQ2V2QXQ4VkpBSEtQSUNPQ1hoL0lRaUlzWW10amR2bUp2T01ITVVJcGdJPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjMJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApoMW5HSysvaE5xbzVrdVFYMnRDM1JxYnZLZ2c2c2NzZHc5cVFTTjRHN3l0ZEt1YzJkVWZrUEJjWktxdmo0SmFMZEJ3WVJodmRxaWJ5SCt5ZmxwYmVBUT09Cg==",
         "notes": "内置 Frameport 1.1.0，新增像素蛋糕实时联动和首次导入项目命名，保留手动导入。相机图库支持批量删除和预览单张删除，确认前显示全部关联文件。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.0.2",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.0.2-macos-aarch64.app.tar.gz",
-        "size": 14190856,
-        "sha256": "a6ee000abc8c04b53e38e9037cba31fa1a4de453d5df6a027be252cbd06ddec5",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JOTzFUSUhITFIrazlpU0M0bVVRcERrNUF0M3NndmxHSURHY05sZnFUVWpEWnExWHNUaXRLeHRDeXJvempKYlZKaUVwZ242Vmx0ZGlMeWVWRVhNckF3PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjIJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApMZ0ZDeUxadHpHczlSMEtIQkhJYWVRWU1WL1oyVzdFUitmUEFpYkVLL1dHV0dLWFZIRVVCTUN4TjAwcnVWMVljbThva1ZSVFJKSnFNWXN2czE1eHhCdz09Cg==",
-        "notes": "缓存清理升级为垃圾清理 1.1.0，新增分类扫描、路径保护和只读大文件查找。默认不勾选任何项目，可全选当前显示的可清理项目。文件移入废纸篓，永久清理容器构建缓存需另行确认。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL096emN6aVF0K2Vzd0NuZURHcGRmSVJMYkZVQ011Qjk2UnNwcW1Sc1NhRVZVWU9UcU9UNUphSDdJa0dDb2tmaUZiakg2enlsdUJ5TmF4eFVNMjY1K2dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKem9seHZvcGZ5ZWFyMnZZSVRYOUhuSzhvZXdUUzRZMXNvdHorc1N3WWROZDhmUVUwdVBpaXBsVklLQ3o2Z0hwUytlVE1IYVFoUEhoT2hMdmNyVDRMQ0E9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JUQzdEY3RqV1dhNkxZV3RnaEZZcnFiNnBBLzU5VzlvSjRmcUhzdmJtN2dBRXREdkJFL25jYy9Hd1ZlSEZuc0xWM2dpS3hQRTc5NVVBT0JTcktyM1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKeVJEVlpRaGlwNUVLU1JLdXQwYmY0cTBCbFZIYVlCOTBVN3RqZk5mMnJpU0tPQVlGSGpVSmdVRVFGdWRFZXg4bXRnYUE0M1IzL3dFOEx5NU0wK2hwRFE9PQo="
 }
