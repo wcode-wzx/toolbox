@@ -3,10 +3,10 @@ import { computed, nextTick, ref, watch } from 'vue'
 import PluginBadge from './PluginBadge.vue'
 import {useReorder} from './reorder'
 import { author, githubUrl, openGithub } from './github'
-import { GripVertical, ArrowDown, ArrowUp, ArrowUpRight, Camera, Check, ChevronsLeftRight, LayoutGrid, PanelsTopLeft,
-  Pin, PinOff, Plus, SlidersHorizontal, Terminal, X, Box, Laptop, PencilLine } from 'lucide-vue-next'
+import { GripVertical, ArrowDown, ArrowUp, ArrowUpRight, Check, ChevronsLeftRight, LayoutGrid, PanelsTopLeft,
+  Pin, PinOff, Plus, SlidersHorizontal, X, Box, Laptop, PencilLine } from 'lucide-vue-next'
 import { useRoute, useRouter } from 'vue-router'
-import { move, toggle, ui, useToolbox } from './store'
+import { move, pluginIcon, toggle, ui, useToolbox } from './store'
 import type { Plugin } from './api'
 
 defineProps<{visible:boolean}>()
@@ -29,7 +29,7 @@ const disabling = ref<Plugin>()
 const cancelButton = ref<HTMLButtonElement>()
 const error = ref('')
 const platform: Record<string,string> = {macos:'macOS', windows:'Windows', linux:'Linux'}
-const icon = (p: Plugin) => ui(p)?.icon ?? ({frameport:Camera,codex:Terminal}[p.id] || Box)
+const icon = (p: Plugin) => ui(p)?.icon ?? pluginIcon(p.id) ?? Box
 const pinned = (p:Plugin) => !store.layout.unpinned.includes(p.id)
 const available = computed(() => store.widgets.filter(w => !store.layout.widgets.includes(w.key)))
 function show(manage:boolean) {
@@ -78,33 +78,6 @@ function open(p: Plugin) {
   <div class="home" @keydown.esc="!dialog?.open && (editing=false)">
     <div class="canvas dashboard">
       <header class="page-title"><h1>首页</h1></header>
-      <section>
-        <header>
-          <h2>我的插件 <small>{{ store.ordered.length }}</small></h2>
-          <button class="outline" @click="show(true)"><SlidersHorizontal/>管理插件</button>
-        </header>
-        <div class="cards">
-          <article v-for="p in store.ordered" :key="p.id" class="card" :data-id="p.id">
-            <div class="card-top">
-              <span class="app-icon"><component :is="icon(p)" /></span>
-              <h3>{{p.name}}</h3>
-              <button v-if="p.available && p.enabled" :aria-label="(pinned(p)?'取消固定 ':'固定 ')+p.name"
-                :title="pinned(p)?'取消固定到侧栏':'固定到侧栏'" :aria-pressed="pinned(p)"
-                @click="toggle(store.layout.unpinned, p.id)"><Pin v-if="pinned(p)"/><PinOff v-else/></button>
-            </div>
-            <p>{{p.description}}</p>
-            <footer>
-              <PluginBadge :plugin="p"/>
-              <span>v{{p.version}}</span>
-              <button v-if="p.available && ui(p)" class="launch" :class="{expanded:p.enabled}" :aria-label="(p.enabled ? (p.error?'重试打开 ':'打开 ') : '启用 ')+p.name"
-                :aria-busy="store.opening.has(p.id)" :disabled="store.busy || store.opening.has(p.id)"
-                @click="open(p)">{{store.opening.has(p.id)?'启动中…':p.enabled?(p.error?'重试':'打开'):'启用'}}<ArrowUpRight v-if="p.enabled && !store.opening.has(p.id)"/></button>
-              <span v-else class="platform"><Laptop/>{{ p.platforms.map(k => platform[k]).join(' / ') }}</span>
-            </footer>
-            <p v-if="p.error" class="error">{{p.error}}</p>
-          </article>
-        </div>
-      </section>
       <section class="widgets">
         <header>
           <h2>小组件</h2>
@@ -138,6 +111,33 @@ function open(p: Plugin) {
               <span v-else>{{w.plugin.name}}</span>
             </header>
             <component :is="w.component" :kind="w.id" :visible="visible && route.name==='home'" :started="w.plugin.started"/>
+          </article>
+        </div>
+      </section>
+      <section>
+        <header>
+          <h2>我的插件 <small>{{ store.ordered.length }}</small></h2>
+          <button class="outline" @click="show(true)"><SlidersHorizontal/>管理插件</button>
+        </header>
+        <div class="cards">
+          <article v-for="p in store.ordered" :key="p.id" class="card" :data-id="p.id">
+            <div class="card-top">
+              <span class="app-icon"><component :is="icon(p)" /></span>
+              <h3>{{p.name}}</h3>
+              <button v-if="p.available && p.enabled" :aria-label="(pinned(p)?'取消固定 ':'固定 ')+p.name"
+                :title="pinned(p)?'取消固定到侧栏':'固定到侧栏'" :aria-pressed="pinned(p)"
+                @click="toggle(store.layout.unpinned, p.id)"><Pin v-if="pinned(p)"/><PinOff v-else/></button>
+            </div>
+            <p>{{p.description}}</p>
+            <footer>
+              <PluginBadge :plugin="p"/>
+              <span>v{{p.version}}</span>
+              <button v-if="p.available && ui(p)" class="launch" :class="{expanded:p.enabled}" :aria-label="(p.enabled ? (p.error?'重试打开 ':'打开 ') : '启用 ')+p.name"
+                :aria-busy="store.opening.has(p.id)" :disabled="store.busy || store.opening.has(p.id)"
+                @click="open(p)">{{store.opening.has(p.id)?'启动中…':p.enabled?(p.error?'重试':'打开'):'启用'}}<ArrowUpRight v-if="p.enabled && !store.opening.has(p.id)"/></button>
+              <span v-else class="platform"><Laptop/>{{ p.platforms.map(k => platform[k]).join(' / ') }}</span>
+            </footer>
+            <p v-if="p.error" class="error">{{p.error}}</p>
           </article>
         </div>
       </section>

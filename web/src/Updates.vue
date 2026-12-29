@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onActivated, ref } from 'vue'
-import { Box, Camera, SquareTerminal, Waypoints, Download, HardDrive, RefreshCw, ShieldCheck, Stethoscope, Undo2 } from 'lucide-vue-next'
+import { Box, Download, RefreshCw, ShieldCheck, Undo2 } from 'lucide-vue-next'
+import { pluginIcon } from './store'
 import { actions, useUpdates, type Action, type ComponentRow } from './updates'
 
 defineProps<{visible:boolean}>()
 const updates=useUpdates()
-const icons={toolbox:Box,proxygo:Waypoints,codex:SquareTerminal,frameport:Camera,health:Stethoscope,cache:HardDrive}
 const queue=ref<ComponentRow[]>([])
 const all=ref<HTMLDialogElement>()
 function review(){
@@ -42,7 +42,7 @@ onActivated(()=>updates.check())
       <p v-else-if="updates.pending||updates.message" role="status">{{updates.pending||updates.message}}</p>
       <div v-if="updates.report" class="card">
         <article v-for="row in updates.report.rows" :key="row.id" :data-id="row.id" :data-version="row.removed?'removed':row.version">
-          <span class="app-icon"><component :is="icons[row.id]"/></span>
+          <span class="app-icon"><component :is="pluginIcon(row.id) ?? Box"/></span>
           <div class="description">
             <strong>{{row.name}}</strong><small>{{row.id==='toolbox'?'主程序':'原生插件'}}</small>
             <p>{{row.removed?'未安装':'v'+row.version}}

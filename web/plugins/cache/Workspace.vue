@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BroomIcon from './BroomIcon.vue'
 import {useTask} from '../../src/activity'
 import ConfirmDialog from '../../src/ConfirmDialog.vue'
 import {useSleeping} from '../../src/activity'
@@ -102,7 +103,7 @@ async function clean(){
 </script>
 <template>
   <ToolPage title="缓存清理" data-id="cache">
-    <template #icon><HardDrive/></template>
+    <template #icon><BroomIcon/></template>
     <template #actions>
       <button v-if="busy" class="outline" :disabled="cancelling" @click="cancel">{{cancelling?'正在取消…':'取消任务'}}</button>
       <button v-else class="outline" @click="scan"><RefreshCw/>重新扫描</button>

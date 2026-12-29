@@ -81,7 +81,7 @@ p,.subtle,.widget header span,label{color:var(--muted);font-size:13px}
 .launch.expanded:after{content:"";position:absolute;inset:0;border-radius:16px}
 .launch[aria-busy=true]{cursor:progress;opacity:1}
 .launch:not(:disabled):hover:after,.launch:focus-visible:after{box-shadow:0 0 0 1px var(--accent)}
-.widgets{margin-top:30px}
+.dashboard>section+section{margin-top:30px}
 .widgets button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
 .widgets .empty{flex-direction:row;gap:20px;padding:22px 28px;text-align:left}
 .widgets .empty p{margin:4px 0 0}
@@ -146,7 +146,7 @@ input{accent-color:var(--accent);margin:0}
   .card,.widget{padding:14px 17px}
   .card p{margin:9px 0 10px}
   .card footer{padding-top:5px;min-height:38px}
-  .widgets{margin-top:18px}
+  .dashboard>section+section{margin-top:18px}
   .widgets .empty{padding:14px 20px}
 }
 .badge.working{color:var(--accent)}

@@ -6,6 +6,7 @@ import { host, metrics, type RuntimeStatus, type Plugin, type PluginUI } from '.
 
 const modules = import.meta.glob<PluginUI>('../plugins/*/index.ts', {eager:true, import:'default'})
 const webTool:PluginUI={icon:Package,page:defineAsyncComponent(()=>import('./WebTool.vue')),widgets:[]}
+export const pluginIcon = (id:string) => modules['../plugins/' + id + '/index.ts']?.icon
 export const ui = (plugin: Plugin) => plugin.external ? webTool : modules['../plugins/' + plugin.entry + '/index.ts']
 export function reason(p: Plugin) {
   if (!p.entry && !p.external) return '待迁入'

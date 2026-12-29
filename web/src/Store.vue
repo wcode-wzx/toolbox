@@ -5,7 +5,7 @@ import { ArrowUpRight, BadgeCheck, ChevronRight, Github, Package, RefreshCw, Sea
 import { native, useUpdates } from './updates'
 import { host } from './api'
 import { openGithub } from './github'
-import { ui, useToolbox } from './store'
+import { pluginIcon, ui, useToolbox } from './store'
 
 defineProps<{visible:boolean}>()
 type Mode = 'local' | 'public' | 'private'
@@ -104,7 +104,7 @@ const item=computed(()=>list.value.find(p=>p.id===selected.value))
 const plugin=computed(()=>installed(selected.value))
 function icon(id:string){
   const p=installed(id)
-  return (p && ui(p)?.icon) || Package
+  return (p && ui(p)?.icon) ?? pluginIcon(id) ?? Package
 }
 function reset(){filter.value='全部'; query.value=''; category.value=''}
 async function load(mode:Mode){

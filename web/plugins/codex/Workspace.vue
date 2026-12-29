@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ChatGPTIcon from './ChatGPTIcon.vue'
 import {useTask} from '../../src/activity'
 import Notice from '../../src/Notice.vue'
 import {computed,ref} from 'vue'
@@ -31,7 +32,7 @@ const step=computed(()=>s.progress?.switch)
 <template>
   <div class="cx plugin-workspace" data-id="codex">
     <aside class="plugin-nav">
-      <div class="plugin-brand"><div class="app-icon"><SquareTerminal/></div><div><h3>Codex</h3><p>账号管家</p></div></div>
+      <div class="plugin-brand"><div class="app-icon"><ChatGPTIcon/></div><div><h3>Codex</h3><p>账号管家</p></div></div>
       <button v-for="item in menu" :key="item.id" :class="{separated:item.id==='settings'}" :aria-current="s.page===item.id?'page':undefined"
         @click="s.navigate(item.id)"><component :is="item.icon"/>{{item.name}}
         <small v-if="item.id==='accounts'">{{m?.cards.length}}</small>

@@ -40,6 +40,25 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('link',{name:'Codex 账号管家'})).toBeVisible()
 })
+test('widgets stay above plugins and share their icons with cards and navigation',async({page},testInfo)=>{
+  const headings=page.locator('.dashboard > section > header h2')
+  await expect(headings).toHaveText(['小组件', /^我的插件/])
+  await page.getByRole('button',{name:'添加小组件'}).click()
+  for(const name of ['账号概览','缓存概览']){
+    await page.locator('dialog .line').filter({hasText:name}).getByRole('button',{name:'添加'}).click()
+  }
+  await page.getByRole('button',{name:'完成'}).click()
+  await page.reload()
+  await expect(headings).toHaveText(['小组件', /^我的插件/])
+  for(const id of ['codex','cache']){
+    const card=page.locator(`.cards [data-id="${id}"] .app-icon svg`)
+    await expect(card).toBeVisible()
+    const paths=await card.innerHTML()
+    expect(await page.locator(`.rail a[href="#/plugin/${id}"] svg`).innerHTML()).toBe(paths)
+    expect(await page.locator(`[data-widget="${id}/summary"] header button svg`).innerHTML()).toBe(paths)
+  }
+  await page.screenshot({path:testInfo.outputPath('widgets.png')})
+})
 test('home, settings, layout and disable',async ({page},testInfo)=>{
   expect(await commands(page)).toEqual(['host_list_plugins'])
   await page.screenshot({path:testInfo.outputPath('home.png')})
