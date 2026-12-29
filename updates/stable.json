@@ -1,8 +1,22 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 2,
+    "revision": 3,
     "artifacts": [
+      {
+        "id": "toolbox",
+        "version": "1.0.1",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.0.1-macos-aarch64.app.tar.gz",
+        "size": 14138277,
+        "sha256": "16c0b1438b6383a699612f5f33553369308ed31c0b56d0aee453c9e1ff1d524b",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05BbFFnczhEYUpDc0dmRks3TmE1OVNLTExzamxzaDhpdjNQOGo0WWhmMWYzMmFsTXN5ZUd0SUgyZU5wY2ZWbWwxNmR2LzhTZnJ5a3c5clhpSlgvSHdFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApKdlIwd3ZQTmZkQVRtRWFjMFNyQ0pwTU0zWWR1VTgrdXJIL2ZFanVFcDlLNWU3NW95cUxRemVsLzY3Q0V1TmQ0YW0wRUNVTlJSZG52WGlETjlNek9DZz09Cg==",
+        "notes": "首页将小组件移至「我的插件」上方。Codex 账号管家改用 ChatGPT 标志，缓存清理改用扫把图标，侧栏、工作区和小组件同步更新。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.0.0",
@@ -17,5 +31,5 @@
       }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0owWUQ2SFJaMFlyMjR6V3V1ajdoekxZTkFUYlloaENNQ2hZK21JOTIyOGVsaG5XQTdyQ29BSHVQWmQ3UEw5VmlzY0l2OStEV2RJcGNldjdKUCsyVndNPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKb24xMFp1N3dPSkF4dE5leFNTNTRVeUJtdzZyU0N6YkVWY3J5RnE3V056ZU1CK0toMzRRTDR6a0dUK2RkeUpjc3BTUkk1TXZGSHkzWVY5bmZQN1I2QUE9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL09BOFZvRU84TWlwdzJtdjhGSWkwQ0tVc2tvSmJ2Y0wya0JWZEp0RUtvd3Q3UFNoSGNINjZoWWE0WmZnMXV0UEFoV1ovREZub2NiVk90TkhvVGJzeHdjPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKYnpMcCtYQVVvWUs0TXdtUkpyNFlUZmlubW9WNk90NlV4V0JPeTdzaGx1OFQ2b0ZIbVFxNFcrZFc1dWtUUWdSSUQ5MkNhU0xTOGhwRklUaTZxbnZJQUE9PQo="
 }
