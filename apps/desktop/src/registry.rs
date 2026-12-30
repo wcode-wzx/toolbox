@@ -140,6 +140,7 @@ fn builtins() -> Vec<Plugin> {
                 "frameport" => native::frameport,
                 "codex" => native::codex,
                 "cache" => native::cache,
+                "keyshare" => native::keyshare,
                 "health" => native::health,
                 _ => unreachable!(),
             };
@@ -560,6 +561,9 @@ mod tests {
             "proxygo_list_hosts",
             "health_action",
             "health_overview",
+            "keyshare_connect",
+            "keyshare_switch",
+            "keyshare_clipboard",
             "cache_scan",
             "cache_clean",
             "cache_cancel",

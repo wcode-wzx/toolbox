@@ -2,9 +2,15 @@ use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/optional/hotkey.m");
+    println!("cargo:rerun-if-changed=src/keyshare_hotkey.c");
+    println!("cargo:rerun-if-changed=src/keyshare_notice.m");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         cc::Build::new()
+            .file("src/keyshare_hotkey.c")
+            .compile("keyshare_hotkey");
+        cc::Build::new()
             .file("src/optional/hotkey.m")
+            .file("src/keyshare_notice.m")
             .flag("-fobjc-arc")
             .compile("optional_hotkey");
         println!("cargo:rustc-link-lib=framework=Carbon");
@@ -48,11 +54,19 @@ fn main() {
         "../../plugins/frameport",
         "../../plugins/health",
         "../../plugins/cache",
+        "../../plugins/keyshare",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }
     println!("cargo:rerun-if-env-changed=TOOLBOX_MACOS_IDENTITY");
-    for id in ["health", "cache", "proxygo", "codex", "frameport"] {
+    for id in [
+        "health",
+        "cache",
+        "keyshare",
+        "proxygo",
+        "codex",
+        "frameport",
+    ] {
         let content = std::fs::read_to_string(format!("../../plugins/{id}/Cargo.toml")).unwrap();
         let version = content
             .lines()
@@ -76,6 +90,8 @@ fn main() {
             &target,
             "-p",
             "plugin-cache",
+            "-p",
+            "plugin-keyshare",
             "-p",
             "plugin-health",
             "-p",

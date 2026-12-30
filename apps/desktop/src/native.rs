@@ -11,7 +11,17 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager};
 use toolbox_updater::{atomic, Signed};
 
-pub const IDS: [&str; 5] = ["proxygo", "frameport", "codex", "health", "cache"];
+#[cfg(target_os = "macos")]
+pub(crate) mod keyshare;
+
+pub const IDS: [&str; 6] = [
+    "proxygo",
+    "frameport",
+    "codex",
+    "health",
+    "cache",
+    "keyshare",
+];
 pub fn supported(id: &str) -> bool {
     IDS.contains(&id)
         && manifest(id).supports_current_platform()
@@ -40,6 +50,7 @@ pub fn manifest(id: &str) -> PluginManifest {
         "frameport" => native_runtime::frameport(env!("BUNDLED_FRAMEPORT_VERSION")),
         "codex" => native_runtime::codex(env!("BUNDLED_CODEX_VERSION")),
         "health" => native_runtime::health(env!("BUNDLED_HEALTH_VERSION")),
+        "keyshare" => native_runtime::keyshare(env!("BUNDLED_KEYSHARE_VERSION")),
         "cache" => native_runtime::cache(env!("BUNDLED_CACHE_VERSION")),
         _ => unreachable!(),
     }
@@ -423,6 +434,12 @@ impl Hub {
 pub fn health(app: &AppHandle) -> Box<dyn PluginRuntime> {
     Box::new(app.state::<Hub>().runtime("health").clone())
 }
+pub fn keyshare(app: &AppHandle) -> Box<dyn PluginRuntime> {
+    let runtime = app.state::<Hub>().runtime("keyshare").clone();
+    #[cfg(target_os = "macos")]
+    keyshare::setup(&runtime);
+    Box::new(runtime)
+}
 pub fn cache(app: &AppHandle) -> Box<dyn PluginRuntime> {
     Box::new(app.state::<Hub>().runtime("cache").clone())
 }
@@ -444,6 +461,36 @@ pub fn hidden(app: &AppHandle) {
             let _ = client.request("frameport_hidden", Value::Null);
         }
     });
+}
+
+#[cfg(target_os = "macos")]
+fn keyshare_permissions(result: &mut Value, open_settings: bool) -> Result<(), String> {
+    #[link(name = "ApplicationServices", kind = "framework")]
+    extern "C" {
+        fn AXIsProcessTrusted() -> bool;
+    }
+    if result["access"] != false {
+        return Ok(());
+    }
+    // A preview and an installed release can have the same display name.
+    // Report the running bundle, never a guessed /Applications location.
+    if let Ok(exe) = std::env::current_exe() {
+        let path = exe
+            .ancestors()
+            .find(|p| p.extension().is_some_and(|e| e == "app"))
+            .unwrap_or(&exe);
+        result["appPath"] = serde_json::json!(path);
+    }
+    result["hostAccess"] = Value::Bool(unsafe { AXIsProcessTrusted() });
+    if open_settings
+        && !std::process::Command::new("/usr/bin/open")
+            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+            .status()
+            .is_ok_and(|s| s.success())
+    {
+        return Err("请手动打开「系统设置 → 隐私与安全性 → 辅助功能」".into());
+    }
+    Ok(())
 }
 
 // The registry already checked the command against the manifest and current
@@ -481,6 +528,13 @@ pub fn dispatch(invoke: tauri::ipc::Invoke<tauri::Wry>) -> bool {
                 slot.start()?;
                 slot.client.as_ref().unwrap().request(&command, args)?
             };
+            #[cfg(target_os = "macos")]
+            if command.starts_with("keyshare_") {
+                let mut result = pending.wait()?;
+                result["shortcutConflict"] = Value::Bool(keyshare::conflict());
+                keyshare_permissions(&mut result, command == "keyshare_access")?;
+                return Ok(result);
+            }
             pending.wait()
         })
         .await

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the native host and bundle the five workers from this Cargo invocation.
+# Build the native host and bundle the workers from this Cargo invocation.
 set -eu
 cd "$(dirname "$0")/.."
 . ./env.sh
@@ -29,9 +29,9 @@ with (stage / 'artifacts.jsonl').open() as messages:
             binaries['toolbox-desktop'] = msg['executable']
         if msg['reason'] == 'build-script-executed' and 'toolbox-desktop' in msg['package_id']:
             native = pathlib.Path(dict(msg['env'])['TOOLBOX_NATIVE_DIR'])
-            for name in ('plugin-health','plugin-cache','plugin-proxygo','plugin-frameport','plugin-codex'):
+            for name in ('plugin-health','plugin-cache','plugin-proxygo','plugin-frameport','plugin-codex','plugin-keyshare'):
                 binaries[name] = native/name
-for name in ('toolbox-desktop', 'plugin-health', 'plugin-cache','plugin-proxygo','plugin-frameport','plugin-codex'):
+for name in ('toolbox-desktop', 'plugin-health', 'plugin-cache','plugin-proxygo','plugin-frameport','plugin-codex','plugin-keyshare'):
     shutil.copy(binaries[name], contents / 'MacOS' / name)
 desktop = pathlib.Path('apps/desktop')
 cfg = json.loads((desktop / 'tauri.conf.json').read_text())
@@ -66,7 +66,7 @@ sign_code() {
     codesign --force --sign - "$1"
   fi
 }
-for name in plugin-proxygo plugin-frameport plugin-codex plugin-health plugin-cache; do
+for name in plugin-proxygo plugin-frameport plugin-codex plugin-health plugin-cache plugin-keyshare; do
   sign_code "$bin/$name"
 done
 sign_code "$out"

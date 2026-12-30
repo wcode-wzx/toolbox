@@ -91,7 +91,7 @@ def main(mode):
                 run('ditto', '-x', '-k', files[tag][-1], temp)
                 app = Path(temp) / 'Toolbox.app'
                 run('codesign', '--verify', '--deep', '--strict', app)
-                for key in ['proxygo', 'cache', 'health', 'frameport', 'codex']:
+                for key in ['proxygo', 'cache', 'health', 'frameport', 'codex', 'keyshare']:
                     version = json.loads(Path('registry/official', key + '.json').read_text())['version']
                     probe(app / 'Contents/MacOS' / ('plugin-' + key), key, version)
         else:

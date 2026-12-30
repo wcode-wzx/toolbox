@@ -21,7 +21,7 @@ cargo run --locked -p toolbox-desktop
 - 在「管理插件」中调整顺序、固定到侧栏、启用或停用插件，并选择是否随 Toolbox 启动。取消固定后仍能通过首页卡片打开插件。
 - 小组件默认留空。在「添加小组件」中可选择 ProxyGo 的隧道连接、实时流量、Frameport 的相机状态、Codex 账号概览、本机体检的网络体检和垃圾清理的清理概览。「编辑布局」可调整顺序、宽度和移除小组件。两个 ProxyGo 小组件共用一次状态读取，未启动插件时不会发起连接。
 - 侧栏、管理插件列表和编辑中的小组件支持拖动排序。右键侧栏插件可取消固定或进入管理。按 `⌘ / Ctrl + 1–9` 按固定顺序打开插件，`⌘ / Ctrl + 0` 回首页。输入时和弹窗内不触发。
-- 在「更新中心」检查主程序、五个原生插件的更新，切换发布通道，设置后台下载，或回滚到上一版。详见[更新和签名](../updates/README.md)。
+- 在「更新中心」检查主程序、六个原生插件的更新，切换发布通道，设置后台下载，或回滚到上一版。详见[更新和签名](../updates/README.md)。
 - 侧栏下方的「任务中心」显示进行中的任务、后台服务和最近结束的记录。可在支持取消的任务旁直接操作。「运行诊断」显示页面缓存、插件状态和本次会话的 IPC 次数、失败数、平均耗时，支持复制脱敏摘要。
 - 工作区离开两分钟后或超出最近三个页面时自动休眠，释放长列表和缩略图，保留草稿。可在运行诊断中手动休眠，或确认释放页面并丢弃草稿。后台服务继续运行。
 - 左下角设置控制浅色、深色、跟随系统和 Toolbox 登录启动。登录启动、插件随宿主启动、每台 SSH 主机的自动连接分别管理。
@@ -32,7 +32,7 @@ cargo run --locked -p toolbox-desktop
 
 ## macOS 打包
 
-在仓库根目录执行 `scripts/package-macos.sh`，需要 Python 3 和系统签名工具。产物位于 `target/release/bundle/macos/Toolbox.app`。脚本从本次 Cargo 构建定位五个原生插件的可执行文件（Frameport 内含对应架构的 Go 相机桥），复制到 `Contents/MacOS`，加入局域网用途说明和依赖许可，执行代码签名及校验。可传入 `debug` 生成调试包。直接使用 Tauri 默认打包流程会缺少这些子进程。
+在仓库根目录执行 `scripts/package-macos.sh`，需要 Python 3 和系统签名工具。产物位于 `target/release/bundle/macos/Toolbox.app`。脚本从本次 Cargo 构建定位六个原生插件的可执行文件（Frameport 内含对应架构的 Go 相机桥），复制到 `Contents/MacOS`，加入局域网用途说明和依赖许可，执行代码签名及校验。可传入 `debug` 生成调试包。直接使用 Tauri 默认打包流程会缺少这些子进程。
 
 桌面图标源文件位于 `apps/desktop/icons/toolbox.svg`。安装 Playwright Chromium 后，在 macOS 上运行 `node web/build-icons.mjs` 可重新生成 PNG、ICO 和 ICNS。
 
@@ -46,6 +46,7 @@ cargo run --locked -p toolbox-desktop
 | `plugins/proxygo` | SSH、镜像源、Docker 配置、后台监控和小组件摘要 |
 | `plugins/health`、`web/plugins/health` | 本机网络体检、定时监测和报告，命令为 `health_action` 和 `health_overview` |
 | `plugins/cache`、`web/plugins/cache` | 分类扫描、文件定位和清理，命令为 `cache_scan`、`cache_reveal`、`cache_clean`、`cache_cancel`，进度事件为 `cache:progress` |
+| `plugins/keyshare`、`web/plugins/keyshare` | macOS 事件切换、SSH 连接、Ubuntu 虚拟输入设备与可选的双向剪贴板共享 |
 | `plugins/frameport` | Go 相机桥、钥匙串、图库和缓存、后台同步与传输队列 |
 | `web/plugins/frameport` | Vue 工作区、图库、预览、选片与相机状态小组件 |
 | `plugins/codex` | CLI 会话、私有登录库、本机进程、双文件状态、备份和恢复 |
@@ -53,7 +54,7 @@ cargo run --locked -p toolbox-desktop
 | `web/src` | Vue、TypeScript、Pinia、Vue Router、主题和宿主界面 |
 | `web/plugins/proxygo` | 插件入口、工作区、业务页面及小组件 |
 
-五个插件均使用 Vue 和 TypeScript，共用工作区布局、侧栏、主题和基础控件。插件专用样式使用各自的类名前缀。宿主与插件共享同一个 WebView，宿主对命令进行权限检查。原生子进程再次校验命令，仍具有当前用户的系统权限，只接收官方签名包。
+六个插件均使用 Vue 和 TypeScript，共用工作区布局、侧栏、主题和基础控件。插件专用样式使用各自的类名前缀。宿主与插件共享同一个 WebView，宿主对命令进行权限检查。原生子进程再次校验命令，仍具有当前用户的系统权限，只接收官方签名包。
 
 ## 验证
 

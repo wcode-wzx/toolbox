@@ -11,7 +11,7 @@ export TOOLBOX_SIGNING_KEY_PATH="$dir/test.key"
 unset TOOLBOX_RELEASE_TARGET
 mkdir -p "$dir/src/"{plugins,crates}
 cp -R crates/{plugin-api,native-runtime} "$dir/src/crates/"
-cp -R plugins/{cache,health,frameport,proxygo,codex} "$dir/src/plugins/"
+cp -R plugins/{cache,health,frameport,proxygo,codex,keyshare} "$dir/src/plugins/"
 cp Cargo.lock "$dir/src/"
 echo '[workspace]
 resolver = "2"
@@ -19,10 +19,10 @@ members = ["plugins/*","crates/plugin-api","crates/native-runtime"]' > "$dir/src
 sed -n '/^\[workspace.package\]/,$p' Cargo.toml >> "$dir/src/Cargo.toml"
 sed -i '' 's/^version = .*/version = "1.2.0"/' "$dir"/src/plugins/*/Cargo.toml
 cargo build --locked --release -p toolbox-updater
-cargo build --offline --release --manifest-path "$dir/src/Cargo.toml" --target-dir "$dir/build" -p plugin-cache -p plugin-health -p plugin-proxygo -p plugin-frameport -p plugin-codex
+cargo build --offline --release --manifest-path "$dir/src/Cargo.toml" --target-dir "$dir/build" -p plugin-cache -p plugin-health -p plugin-proxygo -p plugin-frameport -p plugin-codex -p plugin-keyshare
 sign="$CARGO_TARGET_DIR/release/toolbox-updater"
 "$sign" keygen "$dir/public.key"
-for id in cache health frameport proxygo codex; do
+for id in cache health frameport proxygo codex keyshare; do
     cp "$dir/build/release/plugin-$id" "$dir/"
     "$sign" stable "$dir" "$id" 1.2.0 1.0.0 "$dir/plugin-$id" "隔离升级测试"
 done
@@ -31,14 +31,14 @@ cp "$dir/plugin-cache" "$dir/broken"
 "$sign" beta "$dir" cache 1.2.0 1.0.0 "$dir/broken" "损坏文件"
 printf x >> "$dir/broken"
 cargo build --locked --release -p toolbox-desktop --example smoke --features custom-protocol
-cargo build --locked --release -p plugin-health -p plugin-cache -p plugin-proxygo -p plugin-frameport -p plugin-codex --bins
+cargo build --locked --release -p plugin-health -p plugin-cache -p plugin-proxygo -p plugin-frameport -p plugin-codex -p plugin-keyshare --bins
 for version in 1.0.0 1.2.0; do
     bundle="$dir/Toolbox.app"
     if [[ "$version" == 1.2.0 ]]; then bundle="$dir/new/Toolbox.app"; fi
     mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
     echo "$version" > "$bundle/Contents/Resources/version"
     cp "$CARGO_TARGET_DIR/release/examples/smoke" "$bundle/Contents/MacOS/toolbox-desktop"
-    cp "$CARGO_TARGET_DIR/release/"plugin-{cache,health,frameport,proxygo,codex} "$bundle/Contents/MacOS/"
+    cp "$CARGO_TARGET_DIR/release/"plugin-{cache,health,frameport,proxygo,codex,keyshare} "$bundle/Contents/MacOS/"
     printf '<plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>%s</string><key>CFBundleExecutable</key><string>toolbox-desktop</string><key>CFBundleIdentifier</key><string>app.toolbox.desktop.smoke</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>' "$version" > "$bundle/Contents/Info.plist"
     codesign --force --deep --sign - "$bundle"
     codesign --verify --strict --deep "$bundle"

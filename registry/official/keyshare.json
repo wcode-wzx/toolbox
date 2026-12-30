@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "keyshare",
+  "name": "键鼠共享",
+  "version": "0.3.2",
+  "description": "用 Mac 键鼠控制局域网内的 Ubuntu 桌面，可双向共享剪贴板",
+  "category": "效率",
+  "repository": "wcode-wzx/toolbox",
+  "official": true,
+  "runtime": "builtin",
+  "apiVersion": 1,
+  "minHostVersion": "1.1.2",
+  "platforms": ["macos"],
+  "capabilities": ["ssh", "input-sharing", "global-hotkey", "clipboard-sharing"],
+  "background": true,
+  "widgets": []
+}

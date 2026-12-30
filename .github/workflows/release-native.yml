@@ -4,7 +4,7 @@ on:
     inputs:
       component:
         type: choice
-        options: [all, toolbox, proxygo, frameport, codex, health, cache]
+        options: [all, toolbox, proxygo, frameport, codex, health, cache, keyshare]
         default: all
         required: true
       mode:
@@ -45,6 +45,9 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --workspace --all-targets --release --locked -- -D warnings
           cargo test --workspace --release --locked
+          python3 -B -m unittest discover -s plugins/keyshare/tests
+          clang -Wall -Wextra -Werror plugins/keyshare/tests/capture_test.c -framework ApplicationServices -framework Carbon -o target/keyshare-capture-test
+          target/keyshare-capture-test
           cargo run --release --locked -p plugin-store --example registry -- --check
           (cd web && npx playwright install chromium)
           export FRAMEPORT_TEST_BRIDGE="$(find "$PWD/target/release/build" -name frameport-bridge -type f -print -quit)"

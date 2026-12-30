@@ -2,5 +2,5 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>NSLocalNetworkUsageDescription</key>
-  <string>Frameport 搜索并连接同一 Wi-Fi 下的索尼相机，将照片保存到这台 Mac。</string>
+  <string>Frameport 搜索并连接同一 Wi-Fi 下的索尼相机，将照片保存到这台 Mac。键鼠共享通过 SSH 连接局域网内的 Ubuntu。</string>
 </dict></plist>

@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { host } from './api'
 import { useToolbox } from './store'
 
-export const nativeIds=['proxygo','frameport','codex','health','cache'] as const
+export const nativeIds=['proxygo','frameport','codex','health','cache','keyshare'] as const
 export type NativeId=typeof nativeIds[number]
 export const native=(id:string):id is NativeId=>nativeIds.some(key=>key===id)
 type Channel = 'stable'|'beta'

@@ -15,8 +15,8 @@
     await wait('.update-center [data-id="'+id+'"][data-version="'+version+'"]')
     await wait('.update-center header button:enabled')
   }
-  const ids=['health','cache','proxygo','frameport','codex']
-  const bundled=id=>['cache','frameport'].includes(id)?'1.1.0':'1.0.0'
+  const ids=['health','cache','proxygo','frameport','codex','keyshare']
+  const bundled=id=>id==='keyshare'?'0.3.2':['cache','frameport'].includes(id)?'1.1.0':'1.0.0'
   const assertVersion=async(id,expected)=>{
     const row=(await invoke('host_list_plugins')).find(p=>p.id===id)
     if(row?.version!==expected)throw Error(id+' 版本不符 '+row?.version)

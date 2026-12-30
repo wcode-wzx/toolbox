@@ -262,3 +262,25 @@ pub fn clipboard(version: &'static str) -> PluginManifest {
         background: true,
     }
 }
+
+// The host binds Fn+Tab only in this state. The worker owns it while remote.
+pub fn keyshare_local_status() -> PluginStatus {
+    PluginStatus::Running("已连接 · 控制 Mac".into())
+}
+
+pub fn keyshare_remote_status() -> PluginStatus {
+    PluginStatus::Running("正在控制 Ubuntu".into())
+}
+
+pub fn keyshare(version: &'static str) -> PluginManifest {
+    PluginManifest {
+        id: "keyshare",
+        name: "键鼠共享",
+        version,
+        description: "用 Mac 键鼠控制局域网内的 Ubuntu 桌面，可双向共享剪贴板",
+        entry: Some("keyshare"),
+        platforms: vec![plugin_api::Platform::Macos],
+        capabilities: vec!["ssh", "input-sharing", "global-hotkey", "clipboard-sharing"],
+        background: true,
+    }
+}

@@ -88,6 +88,10 @@ fn publish(handle: AppHandle, (rows, mut previous): TrayRows, rx: std::sync::mps
         }
         let labels = registry.tray_labels(&statuses);
         drop(registry);
+        #[cfg(target_os = "macos")]
+        if statuses.get("keyshare") != last.get("keyshare") {
+            crate::native::keyshare::status_changed(&handle, statuses.get("keyshare"));
+        }
         if statuses != last && handle.emit("host:status", &statuses).is_ok() {
             last = statuses;
         }

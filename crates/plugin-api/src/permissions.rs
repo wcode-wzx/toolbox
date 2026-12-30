@@ -6,7 +6,9 @@ pub fn description(id: &str) -> Option<&'static str> {
     Some(match id {
         "clipboard" => "读取和写入系统剪贴板，识别前台应用以排除敏感来源",
         "local-history" => "在本机保存加密历史，使用钥匙串保管密钥",
-        "global-hotkey" => "注册快捷键并打开独立面板",
+        "global-hotkey" => "注册全局快捷键，在其他应用中触发插件操作",
+        "input-sharing" => "切到 Ubuntu 后拦截键鼠输入并通过 SSH 转发",
+        "clipboard-sharing" => "开启后通过 SSH 双向同步新复制的文字和图片",
         "ssh" => "读取 SSH 配置并连接远程主机",
         "network" => "检测代理、建立隧道并配置远程网络服务",
         "camera" => "连接相机并导入照片",
@@ -30,6 +32,12 @@ pub fn allows(manifest: &PluginManifest, command: &str) -> bool {
         return false;
     }
     let required: &[&str] = match (id, action) {
+        ("keyshare", "disconnect" | "switch" | "status" | "access") => {
+            &["ssh", "input-sharing", "global-hotkey"]
+        }
+        ("keyshare", "connect" | "clipboard") => {
+            &["ssh", "input-sharing", "global-hotkey", "clipboard-sharing"]
+        }
         ("clipboard", "action") => &["clipboard", "local-history", "global-hotkey"],
         ("cache", "scan" | "cancel" | "reveal") => &["filesystem"],
         ("cache", "clean") => &["filesystem", "cache-cleanup"],

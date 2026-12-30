@@ -1,6 +1,6 @@
 # Toolbox 插件索引 v1
 
-Toolbox 主程序、官方插件代码和商店索引都在 [wcode-wzx/toolbox](https://github.com/wcode-wzx/toolbox)。主程序发布标签使用 `v<版本>`。五个原生插件随主程序提供基线，独立发布和更新。为兼容旧客户端，商店继续标记为 `builtin`，实际运行版本及可安装版本取自本机记录和[签名通道](../updates/README.md)。社区作者继续在自己的 GitHub 仓库维护源码和发布包，只向此处提交清单。
+Toolbox 主程序、官方插件代码和商店索引都在 [wcode-wzx/toolbox](https://github.com/wcode-wzx/toolbox)。主程序发布标签使用 `v<版本>`。六个原生插件随主程序提供基线，独立发布和更新。为兼容旧客户端，商店继续标记为 `builtin`，实际运行版本及可安装版本取自本机记录和[签名通道](../updates/README.md)。社区作者继续在自己的 GitHub 仓库维护源码和发布包，只向此处提交清单。
 
 ## 维护索引
 

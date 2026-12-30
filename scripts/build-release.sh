@@ -7,10 +7,10 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
 export TOOLBOX_CHANNEL_DIR="$CARGO_TARGET_DIR/release-dist/updates/v1"
 dist="$CARGO_TARGET_DIR/release-dist"
 case "${1:-}" in
-  all) components=(proxygo frameport codex health cache toolbox) ;;
+  all) components=(proxygo frameport codex health cache keyshare toolbox) ;;
   cache+toolbox|frameport+toolbox) components=("${1%+toolbox}" toolbox) ;;
-  proxygo|frameport|codex|health|cache|toolbox) components=("$1") ;;
-  *) echo 'usage: build-release.sh all|cache+toolbox|frameport+toolbox|toolbox|proxygo|frameport|codex|health|cache'; exit 2 ;;
+  proxygo|frameport|codex|health|cache|keyshare|toolbox) components=("$1") ;;
+  *) echo 'usage: build-release.sh all|cache+toolbox|frameport+toolbox|toolbox|proxygo|frameport|codex|health|cache|keyshare'; exit 2 ;;
 esac
 [[ "$(uname -sm)" == "Darwin arm64" ]] || { echo 'Release target is macOS Apple Silicon'; exit 1; }
 : "${TOOLBOX_SIGNING_KEY_PATH:?Provide an external Minisign key file}"
@@ -49,7 +49,7 @@ for id in "${components[@]}"; do
       tag="v$version"
       minimum=0.1.0
       title="Toolbox"
-      notes='快捷面板独立加载，减少启动开销。配合 ClipFlow 1.1.0 支持空格展开双栏预览、调整背景透明度和记住弹窗位置。请在更新主程序后通过插件商店更新 ClipFlow。'
+      notes='新增键鼠共享 0.3.2。通过 SSH 使用 Mac 键鼠控制 Ubuntu，支持 Fn + Tab 切换，X11 可双向跨屏。修复共享剪贴板开关重复显示滑块的问题，优化跨屏响应和文字传输速度。连接后默认同步新复制的文字和图片，内容可能敏感，可在连接前关闭，设置会保留。'
       ;;
     *)
       version=$(awk -F '"' '/^version = / {print $2;exit}' "plugins/$id/Cargo.toml")
@@ -57,7 +57,7 @@ for id in "${components[@]}"; do
       title=$(plutil -extract name raw "registry/official/$id.json")
       test "$version" = "$(plutil -extract version raw "registry/official/$id.json")"
       minimum=${TOOLBOX_MIN_HOST:-1.0.0}
-      if [[ "$id" == cache || "$id" == frameport ]]; then
+      if [[ "$id" == cache || "$id" == keyshare || "$id" == frameport ]]; then
         minimum=$(plutil -extract minHostVersion raw "registry/official/$id.json")
       fi
       notes=$(plutil -extract description raw "registry/official/$id.json")
@@ -76,7 +76,7 @@ for id in "${components[@]}"; do
   if [[ "$id" == toolbox ]]; then
     "$verifier" stable "$dist/updates" toolbox "$version" "$minimum" "$folder/$file" "$notes"
     ditto -c -k --keepParent "$app" "$folder/Toolbox-$version-macOS-arm64.zip"
-    intro="首次安装请下载 **Toolbox-$version-macOS-arm64.zip**，解压后将 Toolbox.app 移入应用程序目录。需要 macOS 13 或更高版本。以 .app.tar.gz 结尾的文件供应用内更新使用。已随附 ProxyGo、Frameport、Codex 账号管家、本机体检和垃圾清理。ClipFlow 剪贴板和文本去重可在插件商店安装。"
+    intro="首次安装请下载 **Toolbox-$version-macOS-arm64.zip**，解压后将 Toolbox.app 移入应用程序目录。需要 macOS 13 或更高版本。以 .app.tar.gz 结尾的文件供应用内更新使用。已随附 ProxyGo、Frameport、Codex 账号管家、本机体检、垃圾清理和键鼠共享。ClipFlow 剪贴板和文本去重可在插件商店安装。"
   else
     if [[ -n "${TOOLBOX_MACOS_IDENTITY:-}" ]]; then
       ditto -c -k --keepParent "$folder/$file" "$dist/$id-notary.zip"
@@ -84,6 +84,15 @@ for id in "${components[@]}"; do
       test "$(plutil -extract status raw "$dist/$id-notary.json")" = Accepted
     fi
     intro="本包由 Toolbox 更新中心自动校验和安装。需要 Toolbox $minimum 或更新版本。首次安装请下载 [Toolbox 主程序](https://github.com/wcode-wzx/toolbox/releases/latest)。"
+  fi
+  if [[ "$id" == toolbox ]]; then
+    intro="$intro
+
+### 使用键鼠共享
+
+在 Toolbox 打开「键鼠共享」，按连接准备指引配置同一局域网内的 Ubuntu，核对 SSH 主机指纹并设置密钥登录。需允许当前 Toolbox 使用 macOS 辅助功能。仅连接你信任的设备。剪贴板只同步连接后新复制的纯文本和图片，单条最多 8 MiB。关闭开关或断开连接即可停止同步。
+
+[查看连接说明与故障排查](https://github.com/wcode-wzx/toolbox/blob/$tag/plugins/keyshare/README.md)"
   fi
   if [[ "$id" == frameport ]]; then
     intro="$intro

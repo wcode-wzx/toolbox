@@ -8,6 +8,7 @@ members = [
     "plugins/proxygo",
     "plugins/health",
     "plugins/cache",
+    "plugins/keyshare",
     "plugins/clipboard",
     "plugins/frameport",
     "plugins/codex",
