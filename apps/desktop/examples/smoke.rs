@@ -11,7 +11,7 @@ fn main() {
     let clip = optional.is_some();
     let next = optional.clone();
     let verify = optional.clone();
-    static PANEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static PANEL: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let testing = fixture.is_some();
     let distribution = std::env::var("TOOLBOX_TEST_SOURCE").as_deref() == Ok("public");
     let root = tempfile::tempdir().unwrap();
@@ -85,16 +85,22 @@ fn main() {
                 true
             }
             "smoke_panel" if clip => {
-                PANEL.store(true, std::sync::atomic::Ordering::SeqCst);
+                PANEL.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let app = invoke.message.webview().app_handle().clone();
                 invoke.resolver.resolve(true);
                 toolbox_desktop::optional::panel::close(&app, false);
                 true
             }
             "smoke_panel_ready" if clip => {
+                let closed = invoke
+                    .message
+                    .webview()
+                    .app_handle()
+                    .get_webview_window("optional-panel")
+                    .is_none();
                 invoke
                     .resolver
-                    .resolve(PANEL.load(std::sync::atomic::Ordering::SeqCst));
+                    .resolve((PANEL.load(std::sync::atomic::Ordering::SeqCst), closed));
                 true
             }
             "smoke_close" => {

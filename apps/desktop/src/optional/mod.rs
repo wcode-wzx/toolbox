@@ -44,6 +44,7 @@ pub struct Addon {
     state: Mutex<State>,
     index: Mutex<()>,
     ui: Mutex<Option<(String, Vec<u8>)>>,
+    panel: Mutex<panel::Preferences>,
 }
 pub fn setup(app: &mut tauri::App, base: &Path, key: String, fixture: Option<PathBuf>) {
     let root = base.join("optional-plugins").join(ID);
@@ -59,6 +60,7 @@ pub fn setup(app: &mut tauri::App, base: &Path, key: String, fixture: Option<Pat
         });
     let start = record.as_ref().is_some_and(|r| r.enabled && r.startup);
     app.manage(Addon {
+        panel: Mutex::new(panel::Preferences::load(&root)),
         root,
         key,
         fixture,
@@ -317,6 +319,9 @@ impl Addon {
         } else {
             self.stop(app, &mut s);
             let data = self.root.join("data");
+            if req.purge {
+                *self.panel.lock().unwrap() = panel::Preferences::default();
+            }
             if req.purge && data.exists() {
                 fs::remove_dir_all(data).map_err(|_| "删除插件本地数据失败，请重试")?;
             }
@@ -332,7 +337,17 @@ impl Addon {
 fn allowed(view: &str, op: &str) -> bool {
     match view {
         "widget" => matches!(op, "stats" | "pause"),
-        "panel" => matches!(op, "list" | "preview" | "copy" | "stats" | "close"),
+        "panel" => matches!(
+            op,
+            "list"
+                | "preview"
+                | "copy"
+                | "stats"
+                | "close"
+                | "panelLayout"
+                | "panelAppearance"
+                | "panelDrag"
+        ),
         "workspace" => matches!(
             op,
             "list"
@@ -384,6 +399,19 @@ pub async fn host_optional(
             .is_some_and(|r| r.enabled && r.version() == version)
         {
             return Err("插件版本或状态已变化".into());
+        }
+        if op == "panelAppearance" {
+            panel::configure(&addon, &action)?;
+            return Ok(Value::Null);
+        }
+        if op == "panelLayout" || op == "panelDrag" {
+            drop(s);
+            if op == "panelLayout" {
+                panel::resize(&window, &action)?;
+            } else {
+                window.start_dragging().map_err(|_| "无法移动面板")?;
+            }
+            return Ok(Value::Null);
         }
         if op == "show" {
             drop(s);
@@ -502,6 +530,11 @@ mod tests {
     fn scoped_views() {
         assert!(allowed("widget", "stats"));
         assert!(allowed("panel", "copy"));
+        for op in ["panelAppearance", "panelLayout", "panelDrag"] {
+            assert!(allowed("panel", op));
+            assert!(!allowed("widget", op));
+            assert!(!allowed("workspace", op));
+        }
         for op in [
             "preview",
             "list",

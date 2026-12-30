@@ -38,9 +38,4 @@ async function mount() {
   await store.load()
   app.use(router).mount('#toolbox')
 }
-const panel = new URLSearchParams(location.search).get('panel')
-if(panel && /^\d+\.\d+\.\d+$/.test(panel)){
-  const theme=store.layout.theme
-  document.documentElement.dataset.theme=theme==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):theme
-  import('./OptionalView.vue').then(({default:View})=>createApp(View,{panel}).mount('#toolbox'))
-}else mount()
+mount()

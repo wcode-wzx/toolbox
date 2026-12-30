@@ -1,5 +1,6 @@
 import { ClipboardList,Package } from 'lucide-vue-next'
 import { defineAsyncComponent, computed, ref, shallowReactive, watch } from 'vue'
+import {layoutKey as key, readLayout} from './layout'
 import { defineStore } from 'pinia'
 import { applyStatus, runtime, tasks } from './activity'
 import { host, metrics, type RuntimeStatus, type Plugin, type PluginUI } from './api'
@@ -17,27 +18,6 @@ export function reason(p: Plugin) {
   if (p.error) return '启动失败'
   if (!p.enabled) return '已停用'
   return p.started ? '已启用' : '按需启动'
-}
-
-interface Layout {
-  order: string[]
-  unpinned: string[]
-  widgets: string[]
-  wide: string[]
-  theme: 'light' | 'dark' | 'system'
-}
-
-const key = 'toolbox.layout.v1'
-function readLayout(): Layout {
-  const defaults: Layout = {order:[], unpinned:[], widgets:[], wide:[], theme:'system'}
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || '{}')
-    for (const name of ['order','unpinned','widgets','wide'] as const) {
-      if (Array.isArray(saved[name])) defaults[name] = [...new Set<string>(saved[name].filter((v: unknown) => typeof v === 'string'))]
-    }
-    if (['system','light','dark'].includes(saved.theme)) defaults.theme = saved.theme
-  } catch { /* Fall back to the defaults on corrupt local preferences. */ }
-  return defaults
 }
 
 export function toggle(list: string[], id: string) {

@@ -151,6 +151,8 @@ enum Action {
     },
     Preview {
         id: i64,
+        #[serde(default)]
+        compact: bool,
     },
     Copy {
         id: i64,
@@ -247,7 +249,19 @@ impl State {
                 h.save(p)?;
             }
             Action::List { filter, q, offset } => return h.list(&filter, &q, offset),
-            Action::Preview { id } => return Ok(json!(&*h.text(id)?)),
+            Action::Preview { id, compact } => {
+                let text = h.text(id)?;
+                if !compact {
+                    return Ok(json!(&*text));
+                }
+                // Never split a multibyte character. Keep the original value in
+                // the worker until the user explicitly asks to see all of it.
+                let end = text.char_indices().nth(16_384).map(|(i, _)| i);
+                return Ok(json!({
+                    "text": &text[..end.unwrap_or(text.len())],
+                    "truncated": end.is_some()
+                }));
+            }
             Action::Copy { id } => self.count = board::write(&h.text(id)?)?,
             Action::Star { id } => h.star(id)?,
             Action::Delete { ids } => h.delete(ids)?,
@@ -473,6 +487,31 @@ mod tests {
             .unwrap();
         assert!(!reinstalled.active());
         assert_eq!(reinstalled.action(Action::Stats).unwrap()["count"], 1);
+    }
+    #[test]
+    fn compact_preview_is_bounded_and_full_preview_is_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = State::default();
+        s.action(Action::Init {
+            root: dir.path().into(),
+            fresh: true,
+        })
+        .unwrap();
+        let h = s.db.as_mut().unwrap();
+        h.unlock().unwrap();
+        let prefix = "文🌿".repeat(8192);
+        let original = format!("{prefix}尾");
+        h.add(&original).unwrap();
+        let short = s
+            .action(Action::Preview {
+                id: 1,
+                compact: true,
+            })
+            .unwrap();
+        assert_eq!(short["truncated"], true);
+        assert_eq!(short["text"], prefix);
+        let full: Action = serde_json::from_value(json!({"op":"preview","id":1})).unwrap();
+        assert_eq!(s.action(full).unwrap(), original);
     }
     #[test]
     fn probe_is_inert_and_stops_promptly() {

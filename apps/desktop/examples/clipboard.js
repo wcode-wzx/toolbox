@@ -22,6 +22,25 @@
  try{
    if(new URLSearchParams(location.search).has('panel')){
      await wait(()=>document.querySelector('iframe[data-ready]'),'panel handshake')
+     const params=new URLSearchParams(location.search)
+     const panel=(op,data={})=>invoke('host_optional',{view:'panel',version:params.get('panel'),action:{op,...data}})
+     assert(location.pathname.endsWith('panel.html') && innerWidth===540,'compact panel')
+     assert(getComputedStyle(document.body).backgroundColor==='rgba(0, 0, 0, 0)','transparent host')
+     await blocked(()=>panel('panelLayout',{expanded:'yes'}))
+     await blocked(()=>panel('panelAppearance',{appearance:{transparency:46,position:'center'}}))
+     await blocked(()=>panel('panelAppearance',{appearance:{transparency:16,position:'other'}}))
+     await blocked(()=>panel('clear'))
+     const [round]=await invoke('smoke_panel_ready')
+     if(round===0){
+       assert(params.get('transparency')==='16' && params.get('position')==='center','default appearance')
+       await panel('panelLayout',{expanded:true})
+       await wait(()=>innerWidth===760,'expanded panel')
+       await panel('panelLayout',{expanded:false})
+       await wait(()=>innerWidth===540,'collapsed panel')
+       await panel('panelAppearance',{appearance:{transparency:32,position:'remember'}})
+     }else{
+       assert(params.get('transparency')==='32' && params.get('position')==='remember','appearance restored')
+     }
      await invoke('smoke_panel')
      return
    }
@@ -50,8 +69,14 @@
    assert(prefs.days===7 && prefs.limit===1000,'unexpected retention')
    await invoke('host_optional',{view:'workspace',version:original,action:{op:'shortcut',key:'off'}})
    assert((await call('settings')).shortcut==='off','shortcut not disabled')
+   const panelClosed=async expected=>{
+     const [round,closed]=await invoke('smoke_panel_ready')
+     return closed && round===expected
+   }
    await call('show')
-   await wait(()=>invoke('smoke_panel_ready'),'panel')
+   await wait(()=>panelClosed(1),'panel')
+   await call('show')
+   await wait(()=>panelClosed(2),'reopened panel')
    location.hash='/store'
    await wait(()=>!document.querySelector('iframe'),'unloaded')
    await manage('disable')

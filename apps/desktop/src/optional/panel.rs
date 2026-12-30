@@ -3,8 +3,131 @@ use std::sync::{
     atomic::{AtomicBool, AtomicI32, Ordering},
     OnceLock,
 };
-use tauri::{PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Monitor, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder};
 const PANEL: &str = "optional-panel";
+const COMPACT: u32 = 540;
+const EXPANDED: u32 = 760;
+const HEIGHT: u32 = 448;
+
+#[derive(Default, Clone, Copy, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Position {
+    #[default]
+    Center,
+    Cursor,
+    Remember,
+}
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Appearance {
+    transparency: u8,
+    position: Position,
+}
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            transparency: 16,
+            position: Position::Center,
+        }
+    }
+}
+#[derive(Default, Clone, Copy, Deserialize, Serialize)]
+pub(super) struct Preferences {
+    appearance: Appearance,
+    center: Option<(i32, i32)>,
+}
+impl Preferences {
+    pub(super) fn load(root: &Path) -> Self {
+        fs::read(root.join("data/panel.json"))
+            .ok()
+            .and_then(|data| serde_json::from_slice::<Self>(&data).ok())
+            .filter(|p| p.appearance.transparency <= 45)
+            .unwrap_or_default()
+    }
+    fn save(&self, root: &Path) -> Result<(), String> {
+        atomic(
+            &root.join("data/panel.json"),
+            &serde_json::to_vec(self).map_err(|_| "外观设置无效")?,
+            false,
+        )
+    }
+}
+
+// Only the host chooses dimensions and coordinates. Keep the whole panel on
+// the usable part of the chosen display, including negative display origins.
+fn axis(start: i32, available: u32, size: u32, center: Option<i32>) -> i32 {
+    let offset = available.saturating_sub(size) as i32;
+    center.map_or(start + offset / 2, |c| {
+        c.saturating_sub((size / 2) as i32)
+            .clamp(start, start + offset)
+    })
+}
+fn place(
+    window: &WebviewWindow,
+    screen: &Monitor,
+    expanded: bool,
+    center: Option<(i32, i32)>,
+) -> Result<(), String> {
+    let area = screen.work_area();
+    let scaled = |n: u32| (n as f64 * screen.scale_factor()).round() as u32;
+    let size = PhysicalSize::new(
+        scaled(if expanded { EXPANDED } else { COMPACT }).min(area.size.width),
+        scaled(HEIGHT).min(area.size.height),
+    );
+    let position = PhysicalPosition::new(
+        axis(
+            area.position.x,
+            area.size.width,
+            size.width,
+            center.map(|p| p.0),
+        ),
+        axis(
+            area.position.y,
+            area.size.height,
+            size.height,
+            center.map(|p| p.1),
+        ),
+    );
+    if window.outer_size().ok() != Some(size) {
+        window.set_size(size).map_err(|_| "调整面板大小失败")?;
+    }
+    window
+        .set_position(position)
+        .map_err(|_| "调整面板位置失败".into())
+}
+fn midpoint(window: &WebviewWindow) -> Option<(i32, i32)> {
+    let p = window.outer_position().ok()?;
+    let s = window.outer_size().ok()?;
+    Some((p.x + (s.width / 2) as i32, p.y + (s.height / 2) as i32))
+}
+
+pub(super) fn configure(addon: &Addon, action: &Value) -> Result<(), String> {
+    let appearance: Appearance =
+        serde_json::from_value(action["appearance"].clone()).map_err(|_| "外观设置无效")?;
+    if appearance.transparency > 45 {
+        return Err("背景透明度超出范围".into());
+    }
+    let mut current = addon.panel.lock().unwrap();
+    let next = Preferences {
+        appearance,
+        center: current
+            .center
+            .filter(|_| appearance.position == Position::Remember),
+    };
+    next.save(&addon.root)?;
+    *current = next;
+    Ok(())
+}
+
+pub(super) fn resize(window: &WebviewWindow, action: &Value) -> Result<(), String> {
+    let expanded = action["expanded"].as_bool().ok_or("面板布局无效")?;
+    let screen = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .ok_or("无法获取显示器")?;
+    place(window, &screen, expanded, midpoint(window))
+}
 static HANDLE: OnceLock<AppHandle> = OnceLock::new();
 static BOUND: AtomicI32 = AtomicI32::new(0);
 static CONFLICT: AtomicBool = AtomicBool::new(false);
@@ -72,10 +195,23 @@ pub extern "C" fn toolbox_panel_pressed() {
 }
 pub fn close(app: &AppHandle, restore: bool) {
     if let Some(w) = app.get_webview_window(PANEL) {
+        let addon = app.state::<Addon>();
+        let remember = addon.panel.lock().unwrap().appearance.position == Position::Remember;
+        if remember {
+            if let Some(center) = midpoint(&w) {
+                let mut current = addon.panel.lock().unwrap();
+                if current.center != Some(center)
+                    && current.appearance.position == Position::Remember
+                {
+                    current.center = Some(center);
+                    let _ = current.save(&addon.root);
+                }
+            }
+        }
+        let _ = w.destroy();
         if restore {
             let _ = app.run_on_main_thread(|| focus(true));
         }
-        let _ = w.destroy();
     }
 }
 pub fn show(app: &AppHandle) -> Result<(), String> {
@@ -93,31 +229,53 @@ pub fn show(app: &AppHandle) -> Result<(), String> {
         .ok_or("请先启动插件")?;
     app.run_on_main_thread(|| focus(false))
         .map_err(|_| "无法保存当前窗口")?;
-    let window = WebviewWindowBuilder::new(
+    let prefs = *addon.panel.lock().unwrap();
+    let transparency = prefs.appearance.transparency;
+    let position = match prefs.appearance.position {
+        Position::Center => "center",
+        Position::Cursor => "cursor",
+        Position::Remember => "remember",
+    };
+    let builder = WebviewWindowBuilder::new(
         app,
         PANEL,
-        WebviewUrl::App(format!("index.html?panel={version}").into()),
+        WebviewUrl::App(
+            format!("panel.html?panel={version}&transparency={transparency}&position={position}")
+                .into(),
+        ),
     )
     .title("剪贴板")
-    .inner_size(540., 430.)
+    .inner_size(COMPACT as f64, HEIGHT as f64)
     .center()
     .visible(false)
     .resizable(false)
     .always_on_top(true)
     .decorations(false)
-    .skip_taskbar(true)
-    .build()
-    .map_err(|_| "无法打开快捷面板")?;
-    if let Ok(cursor) = app.cursor_position() {
-        if let Ok(Some(screen)) = app.monitor_from_point(cursor.x, cursor.y) {
-            let area = screen.work_area();
-            if let Ok(size) = window.outer_size() {
-                let _ = window.set_position(PhysicalPosition::new(
-                    area.position.x + (area.size.width as i32 - size.width as i32) / 2,
-                    area.position.y + (area.size.height as i32 - size.height as i32) / 2,
-                ));
-            }
-        }
+    .transparent(true)
+    .skip_taskbar(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder.effects(
+        tauri::window::EffectsBuilder::new()
+            .effect(tauri::window::Effect::Popover)
+            .state(tauri::window::EffectState::Active)
+            .radius(18.)
+            .build(),
+    );
+    let window = builder.build().map_err(|_| "无法打开快捷面板")?;
+    let cursor = app.cursor_position().ok().map(|p| (p.x as i32, p.y as i32));
+    let center = match prefs.appearance.position {
+        Position::Center => None,
+        Position::Cursor => cursor,
+        Position::Remember => prefs.center,
+    };
+    let monitor = |(x, y): (i32, i32)| app.monitor_from_point(x as f64, y as f64).ok().flatten();
+    let target = center.and_then(monitor);
+    let anchor = target.as_ref().and(center);
+    if let Some(screen) = target
+        .or_else(|| cursor.and_then(monitor))
+        .or_else(|| window.current_monitor().ok().flatten())
+    {
+        let _ = place(&window, &screen, false, anchor);
     }
     let handle = app.clone();
     window.on_window_event(move |e| {
@@ -125,8 +283,39 @@ pub fn show(app: &AppHandle) -> Result<(), String> {
             close(&handle, false)
         }
     });
-    window
-        .show()
-        .and_then(|_| window.set_focus())
-        .map_err(|_| "打开快捷面板失败".into())
+    if window.show().and_then(|_| window.set_focus()).is_err() {
+        close(app, true);
+        return Err("打开快捷面板失败".into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn placement_respects_work_area() {
+        assert_eq!(axis(-1920, 1920, 540, None), -1230);
+        assert_eq!(axis(-1920, 1920, 760, Some(-12)), -760);
+        assert_eq!(axis(-1920, 1920, 760, Some(-1920)), -1920);
+        assert_eq!(axis(48, 800, 448, Some(400)), 176);
+        assert_eq!(axis(20, 400, 448, Some(220)), 20);
+        assert_eq!(axis(0, 1440, 760, Some(720)), 340);
+    }
+    #[test]
+    fn appearance_is_local_and_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut prefs = Preferences::load(dir.path());
+        assert_eq!(prefs.appearance.transparency, 16);
+        prefs.appearance.transparency = 45;
+        prefs.appearance.position = Position::Remember;
+        prefs.center = Some((-140, 500));
+        prefs.save(dir.path()).unwrap();
+        let saved = Preferences::load(dir.path());
+        assert_eq!(saved.appearance.transparency, 45);
+        assert_eq!(saved.center, prefs.center);
+        prefs.appearance.transparency = 90;
+        prefs.save(dir.path()).unwrap();
+        assert_eq!(Preferences::load(dir.path()).appearance.transparency, 16);
+    }
 }

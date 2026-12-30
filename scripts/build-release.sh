@@ -49,7 +49,7 @@ for id in "${components[@]}"; do
       tag="v$version"
       minimum=0.1.0
       title="Toolbox"
-      notes='支持从插件商店独立安装、更新、回滚和卸载官方原生插件。ClipFlow 剪贴板可按需安装，提供文本与链接历史、搜索、收藏和全局快捷面板，记录默认关闭。'
+      notes='快捷面板独立加载，减少启动开销。配合 ClipFlow 1.1.0 支持空格展开双栏预览、调整背景透明度和记住弹窗位置。请在更新主程序后通过插件商店更新 ClipFlow。'
       ;;
     *)
       version=$(awk -F '"' '/^version = / {print $2;exit}' "plugins/$id/Cargo.toml")

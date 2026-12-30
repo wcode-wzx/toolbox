@@ -4,9 +4,10 @@ import {ClipboardList,Clock3,Copy,FileText,Link,Pause,Play,Search,Settings2,Shie
 import ConfirmDialog from '../../src/ConfirmDialog.vue'
 import {request,revision} from './port'
 
-const props=defineProps<{view:'workspace'|'panel'|'widget'}>()
-const panel=props.view==='panel', widget=props.view==='widget'
-type Row={id:number,preview:string,link:boolean,stamp:number,starred:boolean}
+import type {Row} from './history'
+
+const props=defineProps<{view:'workspace'|'widget'}>()
+const widget=props.view==='widget'
 type Stats={count:number,today:number,favorites:number,bytes:number,recording:boolean,until:number,error?:string,shortcutError?:boolean}
 type Settings={days:number,limit:number,excluded:string[],shortcut:string}
 const stats=ref<Stats>(),settings=ref<Settings>()
@@ -17,7 +18,7 @@ const selected=ref<number[]>([]), cursor=ref(0), search=ref<HTMLInputElement>(),
 const error=ref(''), note=ref(''), busy=ref(false), preview=ref(''), previewDialog=ref<HTMLDialogElement>()
 const menu=ref<HTMLDialogElement>(), contextRow=ref<Row>()
 function context(event:MouseEvent,row:Row){
-  if(panel || !menu.value)return
+  if(!menu.value)return
   contextRow.value=row
   menu.value.style.left=Math.max(6,Math.min(event.clientX,innerWidth-164))+'px'
   menu.value.style.top=Math.max(6,Math.min(event.clientY,innerHeight-176))+'px'
@@ -71,9 +72,8 @@ async function run(task:()=>Promise<void>){
   try{await task()}catch(e){error.value=String(e)}
   finally{busy.value=false}
 }
-function close(){return request('close')}
 function copy(row:Row){
-  run(async()=>{await request('copy',{id:row.id});if(panel)await close();else success('已复制')})
+  run(async()=>{await request('copy',{id:row.id});success('已复制')})
 }
 function show(row:Row){
   run(async()=>{preview.value=await request<string>('preview',{id:row.id});previewDialog.value?.showModal()})
@@ -121,14 +121,11 @@ function shortcut(event:Event){
 }
 async function keyboard(e:KeyboardEvent){
   if(e.isComposing || menu.value?.open || confirm.value || previewDialog.value?.open || widget)return
-  if(e.key==='Escape' && panel){e.preventDefault();await close();return}
   if(page.value==='settings' || (e.target as Element)?.closest?.('select,button,input[type=checkbox]'))return
   const cmd=e.metaKey||e.ctrlKey
   if(cmd && e.key==='f'){e.preventDefault();search.value?.select();return}
   if(!rows.value.length)return
-  if(cmd && /^[1-9]$/.test(e.key) && panel){
-    e.preventDefault();const row=rows.value[Number(e.key)-1]; if(row)copy(row)
-  }else if(['ArrowDown','ArrowUp'].includes(e.key)){
+  if(['ArrowDown','ArrowUp'].includes(e.key)){
     e.preventDefault()
     cursor.value=Math.min(rows.value.length-1,Math.max(0,cursor.value+(e.key==='ArrowDown'?1:-1)))
     await nextTick()
@@ -139,7 +136,6 @@ async function keyboard(e:KeyboardEvent){
 onMounted(()=>{
   if(widget)document.body.classList.add('summary')
   window.addEventListener('keydown',keyboard)
-  if(panel)search.value?.focus()
   refresh()
 })
 onUnmounted(()=>{window.removeEventListener('keydown',keyboard);clearTimeout(timer);clearTimeout(messageTimer)})
@@ -152,8 +148,8 @@ onUnmounted(()=>{window.removeEventListener('keydown',keyboard);clearTimeout(tim
     </div>
     <p :class="{error:error||stats?.error}">{{error||stats?.error||status+' · '+size}}</p>
   </section>
-  <div v-else class="plugin-workspace" :class="{panel}">
-    <aside v-if="!panel" class="plugin-nav">
+  <div v-else class="plugin-workspace">
+    <aside class="plugin-nav">
       <div class="plugin-brand" data-id="clipboard"><span class="app-icon"><ClipboardList/></span><h3>ClipFlow</h3></div>
       <button v-for="[key,label,icon] in tabs" :key="key" :aria-current="page===key||undefined" @click="page=key">
         <component :is="icon"/>{{label}}<small v-if="key==='starred'">{{stats?.favorites}}</small>
@@ -162,7 +158,7 @@ onUnmounted(()=>{window.removeEventListener('keydown',keyboard);clearTimeout(tim
       <p class="privacy"><ShieldCheck/>仅保存在本机</p>
     </aside>
     <main class="plugin-page">
-      <header v-if="!panel">
+      <header>
         <h1>{{page==='settings'?'偏好设置':'剪贴板'}}</h1>
         <div class="tools">
           <span class="status" :class="{on:stats?.recording}">{{status}}</span>
@@ -196,11 +192,9 @@ onUnmounted(()=>{window.removeEventListener('keydown',keyboard);clearTimeout(tim
       <template v-else>
         <div class="tools search">
           <label><Search/><input ref="search" type="search" autocomplete="off" autocorrect="off" spellcheck="false" maxlength="240" v-model="q" placeholder="搜索剪贴板历史" aria-label="搜索剪贴板历史"/>
-            <kbd v-if="!panel">⌘ F</kbd></label>
-          <button v-if="panel" @click="close" aria-label="关闭"><X/></button>
-          <button v-else class="outline" @click="run(()=>request('show'))"><Keyboard/>快捷面板</button>
+            <kbd>⌘ F</kbd></label>
+          <button class="outline" @click="run(()=>request('show'))"><Keyboard/>快捷面板</button>
         </div>
-        <nav v-if="panel"><button v-for="[key,label] in tabs" :key="key" :aria-pressed="page===key" @click="page=key;search?.focus()">{{label}}</button></nav>
         <div v-if="!rows.length" class="empty card">
           <ClipboardList/>
           <h2>{{q?'没有匹配的记录':stats?.count?'暂无此类记录':'暂无历史记录'}}</h2>
@@ -209,27 +203,23 @@ onUnmounted(()=>{window.removeEventListener('keydown',keyboard);clearTimeout(tim
         <div v-else ref="list" class="rows card" tabindex="0">
           <div v-for="(row,i) in rows" :key="row.id" class="clip" :class="{current:cursor===i}" @click="cursor=i;list?.focus({preventScroll:true})"
             @dblclick="copy(row)" @contextmenu.prevent="context($event,row)">
-            <input v-if="!panel" type="checkbox" :value="row.id" v-model="selected" :aria-label="'选择第 '+(i+1)+' 条'" @click.stop/>
+            <input type="checkbox" :value="row.id" v-model="selected" :aria-label="'选择第 '+(i+1)+' 条'" @click.stop/>
             <component :is="row.link?Link:FileText"/>
-            <div class="entry"><div>{{row.preview}}</div><small v-if="!panel">{{stamp(row.stamp)}}</small></div>
-            <template v-if="!panel">
-              <button :aria-label="row.starred?'取消收藏':'收藏'" :aria-pressed="row.starred" @click.stop="star(row)" @dblclick.stop><Star/></button>
-              <button aria-label="复制" @click.stop="copy(row)" @dblclick.stop><Copy/></button>
-              <button aria-label="删除" @click.stop="remove([row.id])" @dblclick.stop><Trash2/></button>
-            </template>
-            <kbd v-else-if="i<9">⌘ {{i+1}}</kbd>
+            <div class="entry"><div>{{row.preview}}</div><small>{{stamp(row.stamp)}}</small></div>
+            <button :aria-label="row.starred?'取消收藏':'收藏'" :aria-pressed="row.starred" @click.stop="star(row)" @dblclick.stop><Star/></button>
+            <button aria-label="复制" @click.stop="copy(row)" @dblclick.stop><Copy/></button>
+            <button aria-label="删除" @click.stop="remove([row.id])" @dblclick.stop><Trash2/></button>
           </div>
         </div>
         <footer>
-          <small v-if="panel">↑↓ 选择　↵ 复制　空格预览　Esc 关闭</small>
-          <small v-else>共 {{stats?.count||0}} 条 · {{size}}</small>
+          <small>共 {{stats?.count||0}} 条 · {{size}}</small>
           <div v-if="more||offset" class="tools">
             <button aria-label="上一页" :disabled="!offset" @click="offset-=40"><ChevronLeft/></button>
             {{offset/40+1}}
             <button aria-label="下一页" :disabled="!more" @click="offset+=40"><ChevronRight/></button>
           </div>
-          <button v-if="!panel && selected.length" class="danger" @click="remove(selected)">删除所选 ({{selected.length}})</button>
-          <button v-else-if="!panel" class="subtle" :disabled="!stats || stats.count===stats.favorites" @click="confirm='clear'">清理历史</button>
+          <button v-if="selected.length" class="danger" @click="remove(selected)">删除所选 ({{selected.length}})</button>
+          <button v-else class="subtle" :disabled="!stats || stats.count===stats.favorites" @click="confirm='clear'">清理历史</button>
         </footer>
       </template>
     </main>

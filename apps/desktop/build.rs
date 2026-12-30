@@ -16,6 +16,7 @@ fn main() {
         "src",
         "plugins",
         "index.html",
+        "panel.html",
         "vite.config.ts",
         "tsconfig.json",
         "package.json",

@@ -19,7 +19,7 @@ input[type=checkbox]{padding:0}
 .clip{border-radius:10px;padding:10px 12px;cursor:default;gap:14px}
 .clip>svg{color:var(--accent)}
 .clip:hover{background:var(--hover)}
-.current,nav button[aria-pressed=true]{background:var(--soft);color:var(--accent)}
+.current{background:var(--soft);color:var(--accent)}
 .entry{min-width:0;flex:1}
 .entry div{white-space:pre;text-overflow:ellipsis;overflow:hidden}
 .clip button{color:var(--muted)}
@@ -28,11 +28,6 @@ input[type=checkbox]{padding:0}
 .prefs textarea{display:block;width:100%;min-height:90px;margin-top:8px}
 .prefs input{margin-left:12px;width:90px}
 .prefs footer{justify-content:flex-end}
-.panel .plugin-page{padding:13px;gap:8px;background:var(--surface)}
-.panel .clip{padding:8px}
-.panel .rows{border:0;padding:0;box-shadow:none}
-.panel .plugin-page>footer{padding:3px 6px}
-.panel nav{display:flex;gap:6px}
 .summary{background:var(--surface)}
 .summary b{display:block;font-size:21px;color:var(--ink);font-weight:600}
 .summary p{margin-top:8px}

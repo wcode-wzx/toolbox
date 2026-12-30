@@ -2,7 +2,7 @@
 import {computed, onMounted, onUnmounted, ref, watch} from 'vue'
 import {host, type Plugin} from './api'
 
-const props=defineProps<{plugin?:Plugin, kind?:string, active?:boolean, visible?:boolean, started?:boolean, panel?:string}>()
+const props=defineProps<{plugin?:Plugin, kind?:string, active?:boolean, visible?:boolean, started?:boolean, panel?:string, appearance?:{transparency:number,position:string}}>()
 const mode=computed(()=>props.panel?'panel':props.kind?'summary':'workspace')
 const version=computed(()=>props.panel||props.plugin?.version)
 const frame=ref<HTMLIFrameElement>()
@@ -36,19 +36,21 @@ function connect(event:MessageEvent){
     try{
       const result=await host('optional',{view,version:version.value,action})
       if(port1===channel){
-        if(frame.value && action.op==='stats')frame.value.dataset.ready='true'
+        if(frame.value && (action.op==='stats' || (view==='panel' && action.op==='list')))frame.value.dataset.ready='true'
         port1.postMessage({seq,result})
       }
     }catch(err){if(port1===channel)port1.postMessage({seq,error:String(err)})}
   }
   if(view==='panel') frame.value.focus()
-  frame.value.contentWindow?.postMessage({view,theme:theme()},'*',[port2])
+  frame.value.contentWindow?.postMessage({view,theme:theme(),appearance:props.appearance && {...props.appearance}},'*',[port2])
 }
 function visibility(){visible.value=!document.hidden}
 onMounted(async()=>{
   window.addEventListener('message',connect)
   document.addEventListener('visibilitychange',visibility)
   observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})
+  // Panel results are frozen for this invocation so new clips cannot renumber shortcuts.
+  if(props.panel)return
   off=await window.__TAURI__?.event.listen<string>('optional:changed',e=>{
     if(e.payload==='clipboard')channel?.postMessage({refresh:true})
   }).catch(()=>undefined)
@@ -73,5 +75,6 @@ onUnmounted(()=>{
 </template>
 <style scoped>
 .optional,iframe{border:0;width:100%;height:100%;display:block}
+.panel>p{padding:18px;background:var(--surface);border-radius:18px}
 .summary.optional{height:92px;min-height:0;background:none;padding:0;box-shadow:none;border:0}
 </style>

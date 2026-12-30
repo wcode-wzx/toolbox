@@ -55,7 +55,8 @@ def build(version, binary):
         z.write(worker, 'plugin-clipboard')
         for name in ['main.js', 'style.css']:
             z.write(ROOT/'target/clipboard-ui'/name, 'ui/'+name)
-    run(sign, 'stable', inbox, 'clipboard', version, '1.1.0', archive, '剪贴板历史、收藏、搜索和快捷面板', signing=True)
+    run(sign, 'stable', inbox, 'clipboard', version, '1.1.0', archive,
+        '默认轻盈列表，空格展开双栏预览，搜索时用 ⇧ ↵ 切换。长文本按需加载。搭配 Toolbox 1.1.1 可调整背景透明度和弹出位置。', signing=True)
     run(sign, 'verify', 'stable', inbox, 'clipboard', archive)
     return archive
 
