@@ -1,8 +1,22 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 7,
+    "revision": 8,
     "artifacts": [
+      {
+        "id": "toolbox",
+        "version": "1.1.2",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.1.2-macos-aarch64.app.tar.gz",
+        "size": 14854882,
+        "sha256": "9cae774ce51e5cf3b14d5ad525620617e975d9a6a4579e5c776842cc50fef9f0",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JYZXR0VjF4S01YK0tCdXpkQkpXZEc3ZHI2aUc3YVgwSlRrSktEZUNaLzYva2hLaDEvdUhKcktnaFRrNlJMUTZqRmtSWjBWSmZ1Rm4ySWZxdDhheUE0PQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjIJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApJRmxFYktpWmF2OXJadXY4TGZ6SERsRTdRaFVQcTVQNzdyODkwUklER1ZuMERPMFhCZzNRbGEzRnM0b1l1WDhHL2c3QUNYWUN1Y1pLS1lLQjJxVnVBdz09Cg==",
+        "notes": "新增键鼠共享 0.3.2。通过 SSH 使用 Mac 键鼠控制 Ubuntu，支持 Fn + Tab 切换，X11 可双向跨屏。修复共享剪贴板开关重复显示滑块的问题，优化跨屏响应和文字传输速度。连接后默认同步新复制的文字和图片，内容可能敏感，可在连接前关闭，设置会保留。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.1.1",
@@ -15,21 +29,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0FVTWZPeTlaUHZWUWVWNUVpV0lyRnFUc21Eczg2ZW5iMjBWK1VHbDZ2bWtFT3BKY3lHZTdBRE1IaEl6OXBWMCtYeGZGc3BRVi9XOWdFMGNWZ0Z0bFFzPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAprTTYxTGhUSU9KTjR3S2V0b3NrYjFtempHalNtenI3VGZhbjlERkVTR2E5VEZUUEJnNURsL3hiVmdYWmR6bzlOREFmWndrcXlrQzNCMGZObUVvN0hDZz09Cg==",
         "notes": "快捷面板独立加载，减少启动开销。配合 ClipFlow 1.1.0 支持空格展开双栏预览、调整背景透明度和记住弹窗位置。请在更新主程序后通过插件商店更新 ClipFlow。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.1.0",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.1.0-macos-aarch64.app.tar.gz",
-        "size": 14473846,
-        "sha256": "826620f4d115256ceefb483be83623c7ccbac5bc01ff1b573cd9aaa800fb3a5e",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL09QZi8wbmpsVlZqcmZ1TGtJdi9NejU2WDNpM2JUZHI1OG5HNWxXS29LRC85a1E3Uml0M08rRGZXSERuY1ZQQTVGTEVzMklrS0xjQWFyejU2ZFErNmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjAJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAorSnBITUpiV0lwTkpsbGl3RWY0azM2VWhUMHFxTnNQaDVxZ2RtekZ3ekMzcXhmbmN2MXA1ZlVJU2hLZHJCQ3JsSDhNcXZZVWVUdk41V0U2MXY1MUFEdz09Cg==",
-        "notes": "支持从插件商店独立安装、更新、回滚和卸载官方原生插件。ClipFlow 剪贴板可按需安装，提供文本与链接历史、搜索、收藏和全局快捷面板，记录默认关闭。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0R5YzZxcXZkSjluRUxiUXduZ3Y1Q2diNWxCVnozcUxMWFpYcExHcW45VWJTZ0pqbGRNdkFTRC9tVlNaQ0l3VjVOU2hwNWJnY3Zxcmt4TE1iZjMwTHc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKZG9uNTViOTUrc1NpT3FXTGxzdTJ4dVhrTXMrKzU3NnpCcXcvZlJSS2FVMG9OQzFtNndMTkZJTEtOK1ViaDRtRUY3SmtBZXhWKzNUSTc5eURranNoQlE9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0R0K3IvZDlyUmp5KzZqdVF4N1czaHhGTUQwemZNK0M3N0dkblF3QVJnVDNYalF0dnZNNktCMHk0QXNQaGpPVlM3Y2J6RFFDa3FhZXY1MFhhbU1LNHdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKYjFIUzRpbkZrU053K1JJa1NBMGNaa0ZGZFpLc3g5MkNoVE85eGI2dHNYZGt2dXI1YUtiekdNbzZQYStOUnVERDRsOVlqU0JqSy9UQnNINjZEQVI4RGc9PQo="
 }
