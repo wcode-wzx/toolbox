@@ -1,21 +1,21 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 1,
+    "revision": 2,
     "artifacts": [
       {
         "id": "clipboard",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "target": "macos-aarch64",
         "api": 1,
         "minHost": "1.1.0",
-        "name": "clipboard-1.0.0-macos-aarch64.zip",
-        "size": 1901001,
-        "sha256": "7f3e768d80027c65036340f0d58171627434e2bc6f3ae52c5275a04af92695ca",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0NLcXdsOFpvdkYxSXBsei9aRUhheEdPcXNzL2hlQTZrbW1rRmtRMHR4dUV2blRneVRDcE5vcUhpRmhRcVd3S2Z1aUJiREt4bThrQzhpeXhOR0tTM2dVPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjAJaWQ6Y2xpcGJvYXJkCXRhcmdldDptYWNvcy1hYXJjaDY0ClpWZEVHbnpGTEUwcDVKdE1KSzd4Y05qdE9xbnVUeFdJdlE0eFlrVlhSbS9JcTgyRW1yR1d4YkQ2Yk55TGhHMXdweGdtRjFoSU5DSERIOEFXcStRMUFRPT0K",
-        "notes": "剪贴板历史、收藏、搜索和快捷面板"
+        "name": "clipboard-1.1.0-macos-aarch64.zip",
+        "size": 1908353,
+        "sha256": "49744054e3229d3355308a936ef801be9366372546c924c517320eb52a6ef832",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL1BFaGgxRDVhVjBaNDNlTmdTL3JHejhvNTlqaTZqK3R6MXVZYk5lWTRoc0pVRmtWL1B2eEpHZ3N5QjVlM3ZkOXFPcG5SVnVmRkRKbk9EUXFJQ0VwQVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjAJaWQ6Y2xpcGJvYXJkCXRhcmdldDptYWNvcy1hYXJjaDY0CkZBS2M2cFZlUTNtQnZoNnh0NDBsWEYvN29kOU5XRlFZYUZvbkF2RThHZFY2NHJPRnhBbWlDZjRNZ1NSZ0tvTFAzaUV3MXVxbXZ6OENCQzQ5b05ubkNBPT0K",
+        "notes": "默认轻盈列表，空格展开双栏预览，搜索时用 ⇧ ↵ 切换。长文本按需加载。搭配 Toolbox 1.1.1 可调整背景透明度和弹出位置。"
       }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL05hZkdjTm5DVUZzMjRLOXhUODRHaEdKVEowekx6bWZtVENCdmRqRjhDVlN4ck9wVTIwTmpKOENETzdRejZVeDRZelVCQkFBMS9rL2Y4NFNqdzBENWdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKTDB5WUdHZHkybEhyK0R3ck1PVzZvTWRRWUF0SkdPNmRybzdhdExZeko4MnhBL21nZ2pzQ3lYVmp3Um5QcGc1TnBGR0ZrZ0dKcEdMZStISDg0ZU5IQVE9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0ZMWVZ4OWZ3OVR5VjhTRGZxVnJhdjZaclZaRjZUdGtDb3BZUG5WN0k0c3R3bFBuSTcyYXl0UFgxelZWdEhpRDc2ODYyeHpKMFZkdk85L0c2TVRSYUFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKMU9VV0dGRE9wb2RtZzR1Yng5WmE4NDExOEVyQmM1YUU4ei8yTVNjVXhGclRTUHZGL3ZyL1pUem4wOFlUOEpZbCtHUWJSQ1lpMlpnOEZHT05kN2ZBRFE9PQo="
 }

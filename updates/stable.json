@@ -1,8 +1,22 @@
 {
   "feed": {
     "channel": "stable",
-    "revision": 6,
+    "revision": 7,
     "artifacts": [
+      {
+        "id": "toolbox",
+        "version": "1.1.1",
+        "target": "macos-aarch64",
+        "api": 1,
+        "minHost": "0.1.0",
+        "name": "toolbox-1.1.1-macos-aarch64.app.tar.gz",
+        "size": 14477626,
+        "sha256": "368d9d6bc34c17120cdda1bed40dac702e32f995fe507d08e49ac80eae4b3196",
+        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0FVTWZPeTlaUHZWUWVWNUVpV0lyRnFUc21Eczg2ZW5iMjBWK1VHbDZ2bWtFT3BKY3lHZTdBRE1IaEl6OXBWMCtYeGZGc3BRVi9XOWdFMGNWZ0Z0bFFzPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjEJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAprTTYxTGhUSU9KTjR3S2V0b3NrYjFtempHalNtenI3VGZhbjlERkVTR2E5VEZUUEJnNURsL3hiVmdYWmR6bzlOREFmWndrcXlrQzNCMGZObUVvN0hDZz09Cg==",
+        "notes": "快捷面板独立加载，减少启动开销。配合 ClipFlow 1.1.0 支持空格展开双栏预览、调整背景透明度和记住弹窗位置。请在更新主程序后通过插件商店更新 ClipFlow。"
+      }
+    ],
+    "previous": [
       {
         "id": "toolbox",
         "version": "1.1.0",
@@ -15,21 +29,7 @@
         "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL09QZi8wbmpsVlZqcmZ1TGtJdi9NejU2WDNpM2JUZHI1OG5HNWxXS29LRC85a1E3Uml0M08rRGZXSERuY1ZQQTVGTEVzMklrS0xjQWFyejU2ZFErNmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4xLjAJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NAorSnBITUpiV0lwTkpsbGl3RWY0azM2VWhUMHFxTnNQaDVxZ2RtekZ3ekMzcXhmbmN2MXA1ZlVJU2hLZHJCQ3JsSDhNcXZZVWVUdk41V0U2MXY1MUFEdz09Cg==",
         "notes": "支持从插件商店独立安装、更新、回滚和卸载官方原生插件。ClipFlow 剪贴板可按需安装，提供文本与链接历史、搜索、收藏和全局快捷面板，记录默认关闭。"
       }
-    ],
-    "previous": [
-      {
-        "id": "toolbox",
-        "version": "1.0.3",
-        "target": "macos-aarch64",
-        "api": 1,
-        "minHost": "0.1.0",
-        "name": "toolbox-1.0.3-macos-aarch64.app.tar.gz",
-        "size": 14205484,
-        "sha256": "d04e9a726fa2273cfe82aa807f388ec1e03d6bc92e27f5daa9a8a3143227a3ed",
-        "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0kycGJaMHEwc3Z2N3NVNkg3NkRRbDRkU0RVUGN1c0ZkbEd5OTlBRnhMZ0lwQ2V2QXQ4VkpBSEtQSUNPQ1hoL0lRaUlzWW10amR2bUp2T01ITVVJcGdJPQp0cnVzdGVkIGNvbW1lbnQ6IHZlcnNpb246MS4wLjMJaWQ6dG9vbGJveAl0YXJnZXQ6bWFjb3MtYWFyY2g2NApoMW5HSysvaE5xbzVrdVFYMnRDM1JxYnZLZ2c2c2NzZHc5cVFTTjRHN3l0ZEt1YzJkVWZrUEJjWktxdmo0SmFMZEJ3WVJodmRxaWJ5SCt5ZmxwYmVBUT09Cg==",
-        "notes": "内置 Frameport 1.1.0，新增像素蛋糕实时联动和首次导入项目命名，保留手动导入。相机图库支持批量删除和预览单张删除，确认前显示全部关联文件。"
-      }
     ]
   },
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0JUQzdEY3RqV1dhNkxZV3RnaEZZcnFiNnBBLzU5VzlvSjRmcUhzdmJtN2dBRXREdkJFL25jYy9Hd1ZlSEZuc0xWM2dpS3hQRTc5NVVBT0JTcktyM1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKeVJEVlpRaGlwNUVLU1JLdXQwYmY0cTBCbFZIYVlCOTBVN3RqZk5mMnJpU0tPQVlGSGpVSmdVRVFGdWRFZXg4bXRnYUE0M1IzL3dFOEx5NU0wK2hwRFE9PQo="
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHJzaWduIHNlY3JldCBrZXkKUlVUZS8yOThCaGRlL0R5YzZxcXZkSjluRUxiUXduZ3Y1Q2diNWxCVnozcUxMWFpYcExHcW45VWJTZ0pqbGRNdkFTRC9tVlNaQ0l3VjVOU2hwNWJnY3Zxcmt4TE1iZjMwTHc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRvb2xib3gtZmVlZC12MTpzdGFibGUKZG9uNTViOTUrc1NpT3FXTGxzdTJ4dVhrTXMrKzU3NnpCcXcvZlJSS2FVMG9OQzFtNndMTkZJTEtOK1ViaDRtRUY3SmtBZXhWKzNUSTc5eURranNoQlE9PQo="
 }
